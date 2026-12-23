@@ -30,8 +30,18 @@ folder on the microSD so the frontend (Cocoon) and emulators pick it up.
 - [x] On-device verified: browse → download → extract → install into `ROMS/nds/` → melonDS sees the game
 - [x] GitHub repo created + push working (fine-grained PAT, Contents: Read+Write)
 
+### Phase 1 complete ✅ (2026-12-23, verified on device)
+- [x] Catalog generator `scripts/make_catalog.py`: pulls Internet Archive 1G1R sets (No-Intro naming parsed: title/region/size; junk filtered; 1G1R region ordering) → catalog v2 with **14 systems / 16,499 games** (DS 3708, 3DS 923, GBA 1543, SNES 1724, NES 1389, N64 389, GB 1047, GBC 929, Genesis 950, MS 335, GG 365, NGPC 73, PSP 1634, PSX 1491)
+- [x] In-app daily catalog refresh from this repo (raw.githubusercontent) + local cache; bundled snapshot is fallback
+- [x] Search box on every system page (verified on device: "sonic" → 5 matches)
+- [x] System cards show real game counts + total sizes; Switch/GC shown as "coming soon" cards
+- [x] Emulator picker hardening: known packages (melonDS, Lime3DS, Eden, Peanut, PPSSPP…) always offered by package name
+- [x] Fixed: KB-size display bug; missing ROM extensions in install whitelist (sms/md/smd/gen/gg/ngc/ngp/pce/sgx/sgb)
+- [x] On-device verified: grid, search, download+extract+install ("20 em 1" → `ROMS/mastersystem/20 em 1 (Brazil).sms`), Play → emulator picker
+- Build note: with `MSYS_NO_PATHCONV=1` set, gradlew.bat needs `JAVA_HOME='D:\jdk17'` (Windows-style), the `/d/jdk17` form stops being translated
+- NOTE: PSP/PSX entries are large (CHD 0.4–1.5 GB/game); 3DS is `.3ds` images (Peanut wants `.cia` → hShop next)
+
 ### Next 🔜
-- [ ] Catalog generator: full DS 1G1R set (~3.7k titles) + GBA/SNES/NES/GB/GBC/N64/PSX/PSP; serve updated catalog JSON from this repo so the app can refresh in-app
 - [ ] 3DS via **hShop** (erista): CIA catalog + CDN downloads — the true "eShop" feel
 - [ ] Torrent transport: libtorrent4j with selective file download; first source: IA item `nds-3-ds-1-g-1-r-roms` (hosts "NDS_3DS 1G1R ROMs.torrent"); later Switch dumps
 - [ ] Switch section + **Peanut Native handoff** (`dev.nxnative.android.peanuts`): place dump in Peanut's game folder; owner has prod.keys/title.keys + firmware 22.5.0

@@ -10,3 +10,6 @@ captures/
 .externalNativeBuild/
 .cxx/
 screen*.png
+.unsloth-packages/
+appdata/
+kotlin/

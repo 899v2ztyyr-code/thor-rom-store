@@ -124,6 +124,8 @@ fun StoreApp() {
                         refreshNote = refreshNote,
                         onSelect = { selectedSystem = it },
                     )
+                    selectedSystem!!.id == "hshop3ds" ->
+                        HsShopScreen(romsRoot = root, context = context)
                     else -> SystemDetailScreen(
                         system = selectedSystem!!,
                         romsRoot = root,

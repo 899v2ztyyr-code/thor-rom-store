@@ -146,6 +146,18 @@ fun SystemGridScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
+            item {
+                HsShopCard(onClick = {
+                    onSelect(
+                        SystemEntry(
+                            id = "hshop3ds",
+                            name = "Nintendo 3DS \u00b7 hShop",
+                            folder = "n3ds",
+                            note = "Live hShop store",
+                        )
+                    )
+                })
+            }
             items(catalog.systems, key = { it.id }) { system ->
                 SystemCard(system = system, onClick = { onSelect(system) })
             }

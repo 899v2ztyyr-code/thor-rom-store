@@ -39,14 +39,22 @@ folder on the microSD so the frontend (Cocoon) and emulators pick it up.
 - [x] Fixed: KB-size display bug; missing ROM extensions in install whitelist (sms/md/smd/gen/gg/ngc/ngp/pce/sgx/sgb)
 - [x] On-device verified: grid, search, download+extract+install ("20 em 1" → `ROMS/mastersystem/20 em 1 (Brazil).sms`), Play → emulator picker
 - Build note: with `MSYS_NO_PATHCONV=1` set, gradlew.bat needs `JAVA_HOME='D:\jdk17'` (Windows-style), the `/d/jdk17` form stops being translated
-- NOTE: PSP/PSX entries are large (CHD 0.4–1.5 GB/game); 3DS is `.3ds` images (Peanut wants `.cia` → hShop next)
+- NOTE: PSP/PSX entries are large (CHD 0.4–1.5 GB/game); 3DS is `.3ds` images (Azahar runs them; hShop CIAs are the better installable route next)
+- Format facts: CIA = 3DS installable (Azahar/Lime3DS). Peanut Native (`dev.nxnative.android.peanuts`) is the **Switch** emulator (XCI/NSP dumps), NOT 3DS. Owner uses Azahar mainly for 3DS.
 
 ### Next 🔜
-- [ ] 3DS via **hShop** (erista): CIA catalog + CDN downloads — the true "eShop" feel
+- [x] 3DS via **hShop** (erista) — LIVE STORE BUILT & VERIFIED (2026-12-23 night):
+  - [x] `hshop/HsShopApi.kt`: scrapes hShop HTML (no public API; GlassShop/hgrab do the same). Search + 19 region chips + title lists (name/region/size/id)
+  - [x] `hshop/TurnstileResolver.kt`: WebView loads `/t/{id}`, polls `landing-box`, returns direct CDN link. **NOTE: title pages now serve the link server-side (no captcha in practice on 2026-12-23); Turnstile is a fallback for when hShop re-enables it**
+  - [x] `ui/HsShopScreens.kt`: HsShopCard on home grid → live screen; Get → verify → download → extract → `ROMS/n3ds/`; row flips Get→Play; "Open with" picker; failure messages shown in-row
+  - [x] On-device verified: Europe chip → real titles + box art (`hshop.erista.me/api/title/{id}/icon`, no auth) → Get "3D After Burner II" → `ROMS/n3ds/3D After Burner II.cia` (9,394,496 bytes = exact match) → Play button
+  - [ ] **REMAINING BUG — Lime3DS rejects our content URIs**: "AzaharPlus" = `io.github.lime3ds.android` (Lime3DS rebrand, `org.citra.citra_emu` classes). Play → "Invalid application format" for BOTH .cia and .3ds via our FileProvider content URI (`content://com.romshop.thorstore.fileprovider/root/...`). MelonDS tolerated the same URIs — Lime3DS doesn't. Hypothesis: their file resolver needs MediaStore-style `_data` column or FD-opening semantics FileProvider doesn't provide. **Next step: source cloned at `/tmp/lime3ds-src` (sparse, `git clone --filter=blob:none --sparse` of Lime3DS/lime3ds-archive); read `src/android/app/src/main/java/io/github/lime3ds/android/activities/EmulationActivity.kt` + find the URI-resolution helper (grep "Invalid application format"), then fix EmulatorLauncher (likely: MediaStore URI or copy-to-cache scheme). Then re-test Play on the hShop CIA AND an existing .3ds (fixes both).**
+  - Bugs found+fixed while building this (lessons for future parsing work): (1) `[^]` is JS-only "any char" — Java/Kotlin regex needs `.` + DOT_MATCHES_ALL; (2) Kotlin `String.split(Regex)` DROPS capture groups (unlike Java's Pattern.split) — use `findAll` + explicit ranges; (3) inside `View.apply {}`, bare `handler` resolves to `View.getHandler()` (null) — prefix class fields or rename; (4) hShop token links (`/content/19?token=`) carry no extension — default to .cia for games categories; (5) surface fetch errors in UI immediately — the silent-failure diagnostic caught bugs (1)-(2) in one device cycle
+- Screenshot tip: Thor may show an "OLED Anti-image-retention" dialog over apps; owner set it to fire every 90s. If a screenshot catches it, wait ~10s and retake.
 - [ ] Torrent transport: libtorrent4j with selective file download; first source: IA item `nds-3-ds-1-g-1-r-roms` (hosts "NDS_3DS 1G1R ROMs.torrent"); later Switch dumps
 - [ ] Switch section + **Peanut Native handoff** (`dev.nxnative.android.peanuts`): place dump in Peanut's game folder; owner has prod.keys/title.keys + firmware 22.5.0
 - [ ] DAT verification (No-Intro/Redump CRC32/SHA1) as the real anti-tamper safety net
-- [ ] Per-emulator direct launch: melonDS has NO `ACTION_VIEW` filter (opens its ROM list; ROM appears in library = 1 extra tap). RetroArch & others accept content URIs — map per emulator
+- [ ] Per-emulator direct launch: melonDS has NO `ACTION_VIEW` filter (opens its ROM list; ROM appears in library = 1 extra tap). RetroArch & others accept content URIs — map per emulator. **CONFIRMED 2026-12-23: Lime3DS/AzaharPlus does NOT accept plain FileProvider content URIs (see hShop REMAINING BUG above) — this task and that fix should land together**
 - [ ] Dual-screen UI for the Thor (see notes below)
 - [ ] Gamepad-first navigation (Thor has a full gamepad; D-pad + AB should drive the whole app)
 - [ ] CHD conversion, multi-disc `.m3u` playlists, duplicate/repair tools

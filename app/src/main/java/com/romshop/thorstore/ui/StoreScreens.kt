@@ -1,6 +1,8 @@
 package com.romshop.thorstore.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,9 +30,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -187,6 +193,8 @@ fun SystemDetailScreen(
     val downloadStates = remember { mutableStateMapOf<String, DownloadUiState>() }
     val installed = remember { mutableStateMapOf<String, Boolean>() }
     val scope = rememberCoroutineScope()
+    var pendingFile by remember { mutableStateOf<File?>(null) }
+    var showPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(system.id) {
         withContext(Dispatchers.IO) {
@@ -205,6 +213,24 @@ fun SystemDetailScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        item {
+            val savedPkg = EmulatorPrefs.get(context, system.id)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Default emulator: " + (savedPkg?.let { EmulatorLauncher.appLabel(context, it) } ?: "not set"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    pendingFile = null
+                    showPicker = true
+                }) { Text("Change") }
+            }
+        }
         items(system.games, key = { it.id }) { game ->
             GameRow(
                 game = game,
@@ -237,12 +263,75 @@ fun SystemDetailScreen(
                     val file = dir.listFiles()?.firstOrNull {
                         it.nameWithoutExtension.equals(baseName, ignoreCase = true)
                     }
-                    if (file != null) launchGame(context, file)
+                    if (file != null) {
+                        pendingFile = file
+                        val uri = fileProviderUri(context, file)
+                        val mime = context.contentResolver.getType(uri)
+                        val saved = EmulatorPrefs.get(context, system.id)
+                        if (saved == null || !EmulatorLauncher.launchWith(context, saved, uri, mime)) {
+                            showPicker = true
+                        }
+                    }
                 },
             )
         }
     }
+
+    if (showPicker) {
+        val apps = remember { EmulatorLauncher.listEmulatorApps(context) }
+        AlertDialog(
+            onDismissRequest = {
+                showPicker = false
+                pendingFile = null
+            },
+            title = { Text(if (pendingFile != null) "Open with" else "Default emulator") },
+            text = {
+                Column {
+                    if (apps.isEmpty()) {
+                        Text("No emulator apps detected on this device.")
+                    }
+                    apps.forEach { app ->
+                        TextButton(
+                            onClick = {
+                                EmulatorPrefs.set(context, system.id, app.pkg)
+                                val file = pendingFile
+                                showPicker = false
+                                pendingFile = null
+                                if (file != null) {
+                                    val uri = fileProviderUri(context, file)
+                                    val mime = context.contentResolver.getType(uri)
+                                    if (!EmulatorLauncher.launchWith(context, app.pkg, uri, mime)) {
+                                        launchGameChooser(context, file)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(app.label, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val file = pendingFile
+                    showPicker = false
+                    pendingFile = null
+                    if (file != null) launchGameChooser(context, file)
+                }) { Text("Other app...") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showPicker = false
+                    pendingFile = null
+                }) { Text("Cancel") }
+            },
+        )
+    }
 }
+
+private fun fileProviderUri(context: Context, file: File): Uri =
+    FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
 
 @Composable
 private fun GameRow(
@@ -321,18 +410,18 @@ private fun formatBytes(bytes: Long): String {
     }
 }
 
-private fun launchGame(context: Context, file: File) {
+private fun launchGameChooser(context: Context, file: File) {
     try {
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        val uri = fileProviderUri(context, file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, context.contentResolver.getType(uri) ?: "*/*")
             addFlags(
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_ACTIVITY_NEW_TASK
             )
         }
-        context.startActivity(android.content.Intent.createChooser(intent, file.name))
+        context.startActivity(Intent.createChooser(intent, file.name))
     } catch (t: Throwable) {
-        // No emulator registered to handle this file type yet
+        // No app registered to handle this file type yet
     }
 }

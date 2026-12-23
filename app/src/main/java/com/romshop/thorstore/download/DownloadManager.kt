@@ -163,10 +163,39 @@ class DownloadManager(private val context: Context) {
         }
     }
 
+    // Extensions that should never be installed as a "game" — if an archive
+    // contains only these, treat it as suspicious (e.g. hacked mirrors that
+    // ship EXE/installer payloads instead of ROMs).
+    private val suspiciousExtensions = setOf(
+        "exe", "dll", "scr", "bat", "cmd", "msi", "com", "pif",
+        "vbs", "vbe", "js", "jse", "wsf", "wsh", "ps1", "lnk",
+        "url", "reg", "sh", "apk", "jar", "py", "rb", "php", "html", "htm",
+    )
+
+    /**
+     * Picks the file to install from an extracted archive.
+     * Strict whitelist: only known game extensions qualify, so a compromised
+     * source can never drop an executable or script into your ROMS folder.
+     */
     private fun pickRomFile(dir: File): File? {
         if (!dir.isDirectory) return null
         val files = dir.walkTopDown().filter { it.isFile }.toList()
-        return files.firstOrNull { it.name.substringAfterLast('.').lowercase() in romExtensions }
-            ?: files.firstOrNull()
+        val rom = files.firstOrNull {
+            it.name.substringAfterLast('.').lowercase() in romExtensions
+        }
+        if (rom != null) return rom
+        // No whitelisted game file: distinguish "suspicious archive" from "empty"
+        val suspicious = files.count {
+            it.name.substringAfterLast('.').lowercase() in suspiciousExtensions
+        }
+        if (suspicious > 0) {
+            throw SuspiciousArchiveException(
+                "Archive contains no game file (" + suspicious + " executable/script file(s) found). " +
+                    "Source may be compromised."
+            )
+        }
+        return null
     }
+
+    class SuspiciousArchiveException(message: String) : Exception(message)
 }

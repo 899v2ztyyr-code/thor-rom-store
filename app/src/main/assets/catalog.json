@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22",
+  "systems": [
+    {
+      "id": "nds",
+      "name": "Nintendo DS",
+      "folder": "nds",
+      "games": [
+        {
+          "id": "mario-kart-ds-usa-australia-enfrdeesit",
+          "title": "Mario Kart DS",
+          "fileName": "Mario Kart DS (USA, Australia) (En,Fr,De,Es,It).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Mario%20Kart%20DS%20(USA%2C%20Australia)%20(En%2CFr%2CDe%2CEs%2CIt).7z",
+          "sizeBytes": 13701221,
+          "region": "USA"
+        },
+        {
+          "id": "new-super-mario-bros.-usa-australia",
+          "title": "New Super Mario Bros",
+          "fileName": "New Super Mario Bros. (USA, Australia).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/New%20Super%20Mario%20Bros.%20(USA%2C%20Australia).7z",
+          "sizeBytes": 10971343,
+          "region": "USA"
+        },
+        {
+          "id": "super-mario-64-ds-usa-australia-rev-1",
+          "title": "Super Mario 64 DS",
+          "fileName": "Super Mario 64 DS (USA, Australia) (Rev 1).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Super%20Mario%2064%20DS%20(USA%2C%20Australia)%20(Rev%201).7z",
+          "sizeBytes": 9598395,
+          "region": "USA"
+        },
+        {
+          "id": "mario-&-luigi---partners-in-time-usa-rev-1",
+          "title": "Mario & Luigi: Partners in Time",
+          "fileName": "Mario & Luigi - Partners in Time (USA) (Rev 1).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Mario%20&%20Luigi%20-%20Partners%20in%20Time%20(USA)%20(Rev%201).7z",
+          "sizeBytes": 36411124,
+          "region": "USA"
+        },
+        {
+          "id": "mario-&-luigi---bowser's-inside-story-usa-enfres",
+          "title": "Mario & Luigi: Bowser's Inside Story",
+          "fileName": "Mario & Luigi - Bowser's Inside Story (USA) (En,Fr,Es).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Mario%20&%20Luigi%20-%20Bowser%27s%20Inside%20Story%20(USA)%20(En%2CFr%2CEs).7z",
+          "sizeBytes": 53463477,
+          "region": "USA"
+        },
+        {
+          "id": "legend-of-zelda-the---spirit-tracks-usa-enfres-rev-1",
+          "title": "The Legend of Zelda: Spirit Tracks",
+          "fileName": "Legend of Zelda, The - Spirit Tracks (USA) (En,Fr,Es) (Rev 1).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Legend%20of%20Zelda%2C%20The%20-%20Spirit%20Tracks%20(USA)%20(En%2CFr%2CEs)%20(Rev%201).7z",
+          "sizeBytes": 53135146,
+          "region": "USA"
+        },
+        {
+          "id": "legend-of-zelda-the---phantom-hourglass-usa-enfres",
+          "title": "The Legend of Zelda: Phantom Hourglass",
+          "fileName": "Legend of Zelda, The - Phantom Hourglass (USA) (En,Fr,Es).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Legend%20of%20Zelda%2C%20The%20-%20Phantom%20Hourglass%20(USA)%20(En%2CFr%2CEs).7z",
+          "sizeBytes": 36421398,
+          "region": "USA"
+        },
+        {
+          "id": "kirby---squeak-squad-usa",
+          "title": "Kirby: Squeak Squad",
+          "fileName": "Kirby - Squeak Squad (USA).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Kirby%20-%20Squeak%20Squad%20(USA).7z",
+          "sizeBytes": 7618572,
+          "region": "USA"
+        },
+        {
+          "id": "castlevania---order-of-ecclesia-usa-enfr",
+          "title": "Castlevania: Order of Ecclesia",
+          "fileName": "Castlevania - Order of Ecclesia (USA) (En,Fr).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Castlevania%20-%20Order%20of%20Ecclesia%20(USA)%20(En%2CFr).7z",
+          "sizeBytes": 26222403,
+          "region": "USA"
+        },
+        {
+          "id": "final-fantasy-iii-usa",
+          "title": "Final Fantasy III",
+          "fileName": "Final Fantasy III (USA).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Final%20Fantasy%20III%20(USA).7z",
+          "sizeBytes": 62981569,
+          "region": "USA"
+        },
+        {
+          "id": "final-fantasy-tactics-a2---grimoire-of-the-rift-usa-enfres",
+          "title": "Final Fantasy Tactics A2",
+          "fileName": "Final Fantasy Tactics A2 - Grimoire of the Rift (USA) (En,Fr,Es).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Final%20Fantasy%20Tactics%20A2%20-%20Grimoire%20of%20the%20Rift%20(USA)%20(En%2CFr%2CEs).7z",
+          "sizeBytes": 61417392,
+          "region": "USA"
+        },
+        {
+          "id": "wario---master-of-disguise-usa",
+          "title": "Wario: Master of Disguise",
+          "fileName": "Wario - Master of Disguise (USA).7z",
+          "sourceUrl": "https://archive.org/download/ds-1g1r-mattb258_20260409/Wario%20-%20Master%20of%20Disguise%20(USA).7z",
+          "sizeBytes": 25582276,
+          "region": "USA"
+        }
+      ]
+    },
+    {
+      "id": "n3ds",
+      "name": "Nintendo 3DS",
+      "folder": "n3ds",
+      "games": []
+    },
+    {
+      "id": "switch",
+      "name": "Nintendo Switch",
+      "folder": "switch",
+      "games": []
+    },
+    {
+      "id": "gb",
+      "name": "Game Boy",
+      "folder": "gb",
+      "games": []
+    },
+    {
+      "id": "gbc",
+      "name": "Game Boy Color",
+      "folder": "gbc",
+      "games": []
+    },
+    {
+      "id": "gba",
+      "name": "Game Boy Advance",
+      "folder": "gba",
+      "games": []
+    },
+    {
+      "id": "nes",
+      "name": "NES",
+      "folder": "nes",
+      "games": []
+    },
+    {
+      "id": "snes",
+      "name": "Super Nintendo",
+      "folder": "snes",
+      "games": []
+    },
+    {
+      "id": "n64",
+      "name": "Nintendo 64",
+      "folder": "n64",
+      "games": []
+    },
+    {
+      "id": "psx",
+      "name": "PlayStation",
+      "folder": "psx",
+      "games": []
+    },
+    {
+      "id": "psp",
+      "name": "PSP",
+      "folder": "psp",
+      "games": []
+    },
+    {
+      "id": "gc",
+      "name": "GameCube",
+      "folder": "gc",
+      "games": []
+    },
+    {
+      "id": "wii",
+      "name": "Wii",
+      "folder": "wii",
+      "games": []
+    },
+    {
+      "id": "genesis",
+      "name": "Sega Genesis",
+      "folder": "genesis",
+      "games": []
+    }
+  ]
+}

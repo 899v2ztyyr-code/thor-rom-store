@@ -37,7 +37,8 @@ object CatalogRepository {
             val parsed = runCatching { parse(cached.readText()) }.getOrNull()
             if (parsed != null) return parsed
         }
-        return parse(context.assets.open("catalog.json").bufferedReader().use { it.readText() })
+        val bundled = context.assets.open("catalog.json").bufferedReader().use { it.readText() }
+        return parse(bundled) ?: throw IllegalStateException("bundled catalog failed to parse")
     }
 
     /**

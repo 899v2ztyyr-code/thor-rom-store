@@ -27,7 +27,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -501,11 +503,13 @@ private fun GameRow(
 
 private fun formatBytes(bytes: Long): String {
     if (bytes <= 0) return "?"
-    val mb = bytes / 1024.0 / 1024.0
+    val kb = bytes / 1024.0
+    if (kb < 1024) return String.format("%.0f KB", kb)
+    val mb = kb / 1024.0
     return if (mb >= 1024) {
         String.format("%.1f GB", mb / 1024)
     } else {
-        String.format("%.0f MB", mb)
+        String.format("%.1f MB", mb)
     }
 }
 

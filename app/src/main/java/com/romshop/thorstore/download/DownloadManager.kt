@@ -33,9 +33,14 @@ class DownloadManager(private val context: Context) {
         "nds", "sni", "dsi",           // Nintendo DS
         "cia", "3ds", "cxi",           // Nintendo 3DS
         "xci", "nsp", "nsz", "xcz",    // Nintendo Switch
-        "gba", "gb", "gbc",            // Game Boy family
+        "gba", "gb", "gbc", "sgb",     // Game Boy family
         "nes", "fds", "sfc", "smc",    // NES / SNES
         "n64", "z64", "v64",           // N64
+        "sms",                         // Sega Master System
+        "md", "smd", "gen",           // Sega Genesis / Mega Drive
+        "gg",                         // Sega Game Gear
+        "ngc", "ngp",                 // Neo Geo (Pocket)
+        "pce", "sgx",                 // PC Engine / SuperGrafx
         "bin", "cue", "img", "chd",    // disc-based systems
         "cso", "iso", "pbp",           // PSP
     )

@@ -48,9 +48,27 @@ fun StoreApp() {
     var selectedSystem by remember { mutableStateOf<SystemEntry?>(null) }
     val scope = rememberCoroutineScope()
 
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshNote by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) {
         catalog = withContext(Dispatchers.IO) { CatalogRepository.load(context) }
         romsRoot = withContext(Dispatchers.IO) { StorageLocator.findRomsRoot() }
+        // Background catalog refresh: only once a day, never blocks the UI.
+        val last = CatalogRepository.lastChecked(context)
+        if (System.currentTimeMillis() - last > 24 * 60 * 60 * 1000L) {
+            refreshing = true
+            val fresh = withContext(Dispatchers.IO) {
+                val r = CatalogRepository.refresh(context)
+                CatalogRepository.markChecked(context)
+                r
+            }
+            refreshing = false
+            if (fresh.version > (catalog?.version ?: 0)) {
+                catalog = fresh
+                refreshNote = "Catalog updated to " + fresh.updatedAt
+            }
+        }
     }
 
     // Re-check permission / storage when returning from system settings
@@ -102,6 +120,8 @@ fun StoreApp() {
                     selectedSystem == null -> SystemGridScreen(
                         catalog = cat,
                         romsRoot = root,
+                        refreshing = refreshing,
+                        refreshNote = refreshNote,
                         onSelect = { selectedSystem = it },
                     )
                     else -> SystemDetailScreen(

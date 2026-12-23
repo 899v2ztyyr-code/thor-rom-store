@@ -21,7 +21,7 @@ object EmulatorLauncher {
         "mednafen", "higan", "flyboy", "bigpeppi", "stella", "medusalynx",
         "jngp", "gambatte", "mgba", "sameboy", "vba", "myoldboy", "hatarak",
         "81", "fbneo", "finalburn", "reicast", "dram", "ps2", "aethersx2",
-        "nether", "play", "emulation", "retro", "game", "nes", "snes", "gba",
+        "nether", "emulation", "retro", "nes", "snes", "gba", "cemu", "peanut",
         "sega", "atari", "3ds", "nds", "switch", "wii", "psp", "psvita",
     )
 
@@ -43,6 +43,30 @@ object EmulatorLauncher {
             if (EMULATOR_KEYWORDS.any { low.contains(it) }) {
                 out.add(InstalledApp(label, pkg))
             }
+        }
+        // Always offer these when installed: some legitimate emulators have
+        // names that contain none of the keywords above.
+        val knownPackages = setOf(
+            "me.magnum.melonds",          // melonDS (DS)
+            "io.github.lime3ds.android",   // Lime3DS
+            "org.citra.emu",               // Citra
+            "dev.eden.eden_emulator",      // Eden (Switch)
+            "org.yuzu.yuzu_emu",           // Yuzu
+            "dev.nxnative.android.peanuts",// Peanut Native (Switch)
+            "org.ppsspp.ppsspp",           // PPSSPP
+            "com.github.stenzek.duckstation",
+            "org.dolphinemu.dolphinemu",
+            "com.retroarch", "com.retroarch.aarch64",
+        )
+        for (pkg in knownPackages) {
+            if (seen.contains(pkg)) continue
+            val label = try {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            } catch (t: Throwable) {
+                continue // not installed
+            }
+            seen.add(pkg)
+            out.add(InstalledApp(label, pkg))
         }
         out.sortBy { it.label.lowercase() }
         return out

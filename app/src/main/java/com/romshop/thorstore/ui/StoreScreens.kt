@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.romshop.thorstore.catalog.Catalog
+import com.romshop.thorstore.catalog.ComingSoonEntry
 import com.romshop.thorstore.catalog.GameEntry
 import com.romshop.thorstore.catalog.SystemEntry
 import com.romshop.thorstore.download.DownloadManager
@@ -106,16 +110,33 @@ fun LoadingScreen() {
 fun SystemGridScreen(
     catalog: Catalog,
     romsRoot: File,
+    refreshing: Boolean = false,
+    refreshNote: String? = null,
     onSelect: (SystemEntry) -> Unit,
 ) {
+    val totalGames = remember(catalog) {
+        catalog.systems.sumOf { if (it.gameCount > 0) it.gameCount else it.games.size }
+    }
     Column(Modifier.fillMaxSize()) {
-        Text(
-            "Catalog " + catalog.updatedAt + "  -  " + catalog.systems.size + " systems  -  " +
-                romsRoot.absolutePath,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                (refreshNote ?: "Catalog " + catalog.updatedAt) +
+                    "  -  " + totalGames + " games  -  " + catalog.systems.size + " systems",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (refreshing) {
+                Text(
+                    "updating...",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+            }
+        }
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
             contentPadding = PaddingValues(16.dp),
@@ -126,12 +147,16 @@ fun SystemGridScreen(
             items(catalog.systems, key = { it.id }) { system ->
                 SystemCard(system = system, onClick = { onSelect(system) })
             }
+            items(catalog.comingSoon, key = { "soon-" + it.id }) { soon ->
+                ComingSoonCard(entry = soon)
+            }
         }
     }
 }
 
 @Composable
 private fun SystemCard(system: SystemEntry, onClick: () -> Unit) {
+    val count = if (system.gameCount > 0) system.gameCount else system.games.size
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -145,12 +170,49 @@ private fun SystemCard(system: SystemEntry, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                system.games.size.toString() + " in catalog",
+                count.toString() + " games" +
+                    if (system.totalBytes > 0) "  -  " + formatBytes(system.totalBytes) else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 "ROMS/" + system.folder,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComingSoonCard(entry: ComingSoonEntry) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        ),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                entry.name,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "coming soon",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            if (entry.note.isNotEmpty()) {
+                Text(
+                    entry.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "ROMS/" + entry.folder,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -195,6 +257,15 @@ fun SystemDetailScreen(
     val scope = rememberCoroutineScope()
     var pendingFile by remember { mutableStateOf<File?>(null) }
     var showPicker by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+
+    val visibleGames = remember(system, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) system.games
+        else system.games.filter {
+            it.title.lowercase().contains(q) || it.fileName.lowercase().contains(q)
+        }
+    }
 
     LaunchedEffect(system.id) {
         withContext(Dispatchers.IO) {
@@ -214,13 +285,28 @@ fun SystemDetailScreen(
         modifier = Modifier.fillMaxSize(),
     ) {
         item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search " + system.name) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) { Text("\u2715") }
+                    }
+                },
+            )
+        }
+        item {
             val savedPkg = EmulatorPrefs.get(context, system.id)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Default emulator: " + (savedPkg?.let { EmulatorLauncher.appLabel(context, it) } ?: "not set"),
+                    "Default emulator: " + (savedPkg?.let { EmulatorLauncher.appLabel(context, it) } ?: "not set") +
+                        (if (query.isNotEmpty()) "   -   " + visibleGames.size + " matches" else ""),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -231,7 +317,16 @@ fun SystemDetailScreen(
                 }) { Text("Change") }
             }
         }
-        items(system.games, key = { it.id }) { game ->
+        if (visibleGames.isEmpty()) {
+            item {
+                Text(
+                    "No games match \"" + query + "\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            }
+        }
+        items(visibleGames, key = { it.id }) { game ->
             GameRow(
                 game = game,
                 state = downloadStates[game.id],
@@ -286,7 +381,11 @@ fun SystemDetailScreen(
             },
             title = { Text(if (pendingFile != null) "Open with" else "Default emulator") },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
                     if (apps.isEmpty()) {
                         Text("No emulator apps detected on this device.")
                     }

@@ -9,3 +9,4 @@ tools/
 captures/
 .externalNativeBuild/
 .cxx/
+screen*.png

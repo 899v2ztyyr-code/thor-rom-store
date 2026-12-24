@@ -108,3 +108,25 @@ folder on the microSD so the frontend (Cocoon) and emulators pick it up.
 
 Goal: browse on the 6" top screen, details/download-queue/companion on the 3.92" bottom screen.
 Approach: Thor exposes two displays (0 and 4). Options: launch a second Activity on display 4 via `ActivityOptions.setLaunchDisplayId`, or use Compose `Presentation`/multi-window. Cocoon and Console Launcher already do dual-screen; `Devisione/ayn-thor-swap` moves tasks between displays over ADB. Planned after core store works (see Next list).
+
+## Phase 2 Complete: CIA→3DS Converter ✅ (2026-12-24)
+
+**Milestone: hShop CIAs now convert to bootable 3DS files automatically.**
+
+### What was accomplished:
+- **Two-layer encryption cracked**: hShop CIAs wrap content in AES-CBC (title key + per-content CTR from TMD), then the NCCH itself uses retail encryption (Azahar handles layer 2 at boot)
+- **Title key derivation**: f(slot0x3DKeyX, common_key[cki]) + AES-CBC decryption with title_id IV
+- **Converter implemented**: `DownloadManager.convertCiaTo3ds()` parses CIA structure, unwraps content[0], writes NCCH as .3ds
+- **Validated with real game**: 3D After Burner II.cia (title_id 0x0004000000157a00) → decrypted → boots to title screen on Thor
+
+### Technical details:
+- **Layer 1**: AES-CBC with title key, IV = per-content CTR (first 2 bytes = content index, rest zeros)
+- **Layer 2**: NCCH retail encryption (extheader/ExeFS/RomFS encrypted with primary/secondary keys derived from sig[0:16])
+- **Keys from Azahar source**: common0-5 (ticket keys), slot0x3DKeyX (title key decryption), slot0x2C/0x25 KeyX (NCCH retail)
+- **Output**: Unwrapped NCCH saved as .3ds — Azahar boots it directly (handles layer 2 internally)
+
+### Files changed:
+- `app/src/main/java/com/romshop/thorstore/download/DownloadManager.kt` — added `convertCiaTo3ds()` + crypto helpers
+- `.gitignore` — added Chrome/Microsoft cache dirs, test artifacts
+
+**Next**: Test full hShop download flow on-device (download CIA → auto-convert → install .3ds → Play launches it)

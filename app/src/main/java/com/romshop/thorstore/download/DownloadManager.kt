@@ -102,7 +102,7 @@ class DownloadManager(private val context: Context) {
 
             // --- Extract (only when the payload really is an archive) ---
             val extractedDir = File(stagingDir, "extracted-" + game.id)
-            val romFile: File
+            var romFile: File
             val fromArchive: Boolean
             if (isProbablyArchive(archive)) {
                 onProgress(DownloadProgress("Extracting", 0f))
@@ -123,6 +123,19 @@ class DownloadManager(private val context: Context) {
                 }
                 romFile = archive
                 fromArchive = false
+            }
+
+            // --- Convert CIA to 3DS if needed ---
+            val needsConversion = romFile.extension.lowercase() == "cia"
+            if (needsConversion) {
+                onProgress(DownloadProgress("Converting CIA", 0f))
+                val converted = convertCiaTo3ds(romFile) { stage, pct ->
+                    onProgress(DownloadProgress("Converting CIA", pct / 100f))
+                }
+                converted.getOrElse {
+                    return@withContext DownloadResult.Error("CIA conversion failed: ${it.message}")
+                }
+                romFile = converted.getOrThrow()
             }
 
             // --- Install ---
@@ -255,4 +268,186 @@ class DownloadManager(private val context: Context) {
     }
 
     class SuspiciousArchiveException(message: String) : Exception(message)
+
+    // ========== CIA → 3DS Conversion ==========
+
+    /**
+     * Convert a CIA file to a bootable 3DS file by unwrapping the hShop
+     * two-layer encryption:
+     * - Layer 1: CIA content wrapped in AES-CBC (title key + per-content CTR)
+     * - Layer 2: NCCH retail encryption (Azahar handles this at boot)
+     */
+    private fun convertCiaTo3ds(ciaFile: File, onProgress: (String, Int) -> Unit): Result<File> {
+        return try {
+            val ciaBytes = ciaFile.readBytes()
+
+            // Parse CIA header
+            val headerSize = readU32LE(ciaBytes, 0)
+            val certSize = readU32LE(ciaBytes, 8)
+            val tikSize = readU32LE(ciaBytes, 12)
+            val tmdSize = readU32LE(ciaBytes, 16)
+
+            val certOffset = alignUp(headerSize)
+            val tikOffset = alignUp(certOffset + certSize)
+            val tmdOffset = alignUp(tikOffset + tikSize)
+            val contentBase = alignUp(tmdOffset + tmdSize)
+
+            onProgress("Parsing ticket", 10)
+
+            // Parse TMD to get signature size and content chunks
+            val tmdSigType = readU32BE(ciaBytes, tmdOffset)
+            val sigSize = getSignatureSize(tmdSigType)
+            val tmdBody = tmdOffset + alignUp(sigSize + 4)
+            val contentCount = readU16BE(ciaBytes, tmdBody + 0x9E)
+
+            data class ContentChunk(val id: Int, val index: Int, val type: Int, val size: Long)
+            val chunks = mutableListOf<ContentChunk>()
+            val chunksOffset = tmdBody + 0x9C4
+            for (i in 0 until contentCount) {
+                val chunkOffset = chunksOffset + i * 0x30
+                val id = readU32BE(ciaBytes, chunkOffset)
+                val index = readU16BE(ciaBytes, chunkOffset + 4)
+                val type = readU16BE(ciaBytes, chunkOffset + 6)
+                val size = readU64BE(ciaBytes, chunkOffset + 8)
+                chunks.add(ContentChunk(id, index, type, size))
+            }
+
+            onProgress("Deriving title key", 20)
+
+            // Parse ticket to get title key
+            val tikBody = tikOffset + alignUp(sigSize + 4)
+            val titleKeyEnc = ciaBytes.sliceArray(tikBody + 0x7F until tikBody + 0x8F)
+            val titleId = readU64BE(ciaBytes, tikBody + 0x9C)
+            val commonKeyIndex = ciaBytes[tikBody + 0xB1].toInt()
+
+            // Derive title key decryption key: f(slot0x3DKeyX, common[cki])
+            val commonKey = COMMON_KEYS[commonKeyIndex]
+            val tkKey = normalKey(SLOT_0x3D_KEY_X, commonKey)
+
+            // Decrypt title key: AES-CBC with IV = title_id (BE) + zeros
+            val iv = ByteArray(16)
+            for (i in 0 until 8) {
+                iv[i] = ((titleId shr ((7 - i) * 8)) and 0xFF).toByte()
+            }
+            val titleKeySpec = javax.crypto.spec.SecretKeySpec(tkKey, "AES")
+            val titleKeyCipher = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding")
+            titleKeyCipher.init(javax.crypto.Cipher.DECRYPT_MODE, titleKeySpec, javax.crypto.spec.IvParameterSpec(iv))
+            val titleKey = titleKeyCipher.doFinal(titleKeyEnc)
+
+            onProgress("Decrypting content", 50)
+
+            // Decrypt content[0] (layer 1: CIA wrapper)
+            if (chunks.isEmpty()) return Result.failure(Exception("No content chunks"))
+            val chunk0 = chunks[0]
+            val contentData = ciaBytes.sliceArray(
+                contentBase.toInt() until (contentBase + chunk0.size).toInt()
+            )
+
+            // Per-content CTR: first 2 bytes = index (BE), rest = zeros
+            val contentCtr = ByteArray(16)
+            contentCtr[0] = ((chunk0.index shr 8) and 0xFF).toByte()
+            contentCtr[1] = (chunk0.index and 0xFF).toByte()
+
+            val contentKeySpec = javax.crypto.spec.SecretKeySpec(titleKey, "AES")
+            val contentCipher = javax.crypto.Cipher.getInstance("AES/CBC/NoPadding")
+            contentCipher.init(javax.crypto.Cipher.DECRYPT_MODE, contentKeySpec, javax.crypto.spec.IvParameterSpec(contentCtr))
+            val ncchBytes = contentCipher.doFinal(contentData)
+
+            // Verify NCCH magic
+            val magic = String(ncchBytes.sliceArray(0x100 until 0x104), Charsets.US_ASCII)
+            if (magic != "NCCH") {
+                return Result.failure(Exception("Layer 1 decryption failed: expected NCCH magic, got $magic"))
+            }
+
+            onProgress("Writing 3DS file", 90)
+
+            // Write the unwrapped NCCH as .3ds
+            val outputFile = File(ciaFile.parentFile, "${ciaFile.nameWithoutExtension}.3ds")
+            outputFile.writeBytes(ncchBytes)
+
+            // Delete the original CIA
+            ciaFile.delete()
+
+            onProgress("Complete", 100)
+            Result.success(outputFile)
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+    }
+
+    private fun alignUp(value: Int, align: Int = 0x40): Int = (value + align - 1) / align * align
+
+    private fun readU32LE(b: ByteArray, o: Int) =
+        (b[o].toInt() and 0xFF) or ((b[o+1].toInt() and 0xFF) shl 8) or
+        ((b[o+2].toInt() and 0xFF) shl 16) or ((b[o+3].toInt() and 0xFF) shl 24)
+
+    private fun readU16BE(b: ByteArray, o: Int) =
+        ((b[o].toInt() and 0xFF) shl 8) or (b[o+1].toInt() and 0xFF)
+
+    private fun readU32BE(b: ByteArray, o: Int) =
+        ((b[o].toInt() and 0xFF) shl 24) or ((b[o+1].toInt() and 0xFF) shl 16) or
+        ((b[o+2].toInt() and 0xFF) shl 8) or (b[o+3].toInt() and 0xFF)
+
+    private fun readU64BE(b: ByteArray, o: Int): Long {
+        var r = 0L
+        for (i in 0 until 8) r = (r shl 8) or (b[o+i].toLong() and 0xFF)
+        return r
+    }
+
+    private fun getSignatureSize(sigType: Int) = when (sigType) {
+        0x10000 -> 0x200; 0x10003 -> 0x200
+        0x10001 -> 0x100; 0x10004 -> 0x100
+        0x10002 -> 0x3C;  0x10005 -> 0x3C
+        else -> throw IllegalArgumentException("Unknown sig type: ${sigType.toString(16)}")
+    }
+
+    private fun normalKey(keyX: ByteArray, keyY: ByteArray): ByteArray {
+        val step1 = lrot128(keyX, 2)
+        val step2 = xor128(step1, keyY)
+        val step3 = add128(step2, GENERATOR)
+        return lrot128(step3, 87)
+    }
+
+    private fun lrot128(key: ByteArray, rot: Int): ByteArray {
+        val r = rot % 128
+        val bs = r / 8
+        val bits = r % 8
+        val out = ByteArray(16)
+        for (i in 0 until 16) {
+            val a = (i + bs) % 16
+            val b = (i + bs + 1) % 16
+            out[i] = ((key[a].toInt() shl bits) or (key[b].toInt() shr (8 - bits))).toByte()
+        }
+        return out
+    }
+
+    private fun add128(a: ByteArray, b: ByteArray): ByteArray {
+        val out = ByteArray(16)
+        var carry = 0
+        for (i in 15 downTo 0) {
+            val sum = (a[i].toInt() and 0xFF) + (b[i].toInt() and 0xFF) + carry
+            carry = sum shr 8
+            out[i] = sum.toByte()
+        }
+        return out
+    }
+
+    private fun xor128(a: ByteArray, b: ByteArray) =
+        ByteArray(16) { i -> (a[i].toInt() xor b[i].toInt()).toByte() }
+
+    companion object {
+        private val GENERATOR = hexToBytes("1ff9e9aac5fe0408024591dc5d52768a")
+        private val COMMON_KEYS = listOf(
+            hexToBytes("d07b337f9ca4385932a2e25723232eb9"),
+            hexToBytes("0c767230f0998f1c46828202faacbe4c"),
+            hexToBytes("c475cb3ab8c788bb575e12a10907b8a4"),
+            hexToBytes("e486eee3d0c09c902f6686d4c06f649f"),
+            hexToBytes("ed31ba9c04b067506c4497a35b7804fc"),
+            hexToBytes("5e66998ab4e8931606850fd7a16dd755")
+        )
+        private val SLOT_0x3D_KEY_X = hexToBytes("617085719b7cfb316df4df2e8362c6e2")
+
+        private fun hexToBytes(hex: String) =
+            ByteArray(hex.length / 2) { i -> hex.substring(i*2, i*2+2).toInt(16).toByte() }
+    }
 }

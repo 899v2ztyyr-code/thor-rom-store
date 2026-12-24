@@ -377,7 +377,7 @@ fun SystemDetailScreen(
                         val uri = fileProviderUri(context, file)
                         val mime = context.contentResolver.getType(uri)
                         val saved = EmulatorPrefs.get(context, system.id)
-                        if (saved == null || !EmulatorLauncher.launchWith(context, saved, uri, mime)) {
+                        if (saved == null || !EmulatorLauncher.launchFile(context, saved, file)) {
                             showPicker = true
                         }
                     }
@@ -411,9 +411,7 @@ fun SystemDetailScreen(
                                 showPicker = false
                                 pendingFile = null
                                 if (file != null) {
-                                    val uri = fileProviderUri(context, file)
-                                    val mime = context.contentResolver.getType(uri)
-                                    if (!EmulatorLauncher.launchWith(context, app.pkg, uri, mime)) {
+                                    if (!EmulatorLauncher.launchFile(context, app.pkg, file)) {
                                         launchGameChooser(context, file)
                                     }
                                 }

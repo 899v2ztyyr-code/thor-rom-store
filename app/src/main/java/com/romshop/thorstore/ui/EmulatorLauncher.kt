@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Parcelable
+import androidx.core.content.FileProvider
+import dalvik.system.DexClassLoader
+import java.io.File
 
 /**
  * Launches ROMs with the emulator the user picked for that system.
@@ -79,6 +83,86 @@ object EmulatorLauncher {
         } catch (t: Throwable) {
             pkg
         }
+    }
+
+    /**
+     * Citra-family emulators (AzaharPlus/Lime3DS/Citra) whose native core only
+     * accepts real filesystem paths: content URIs get converted to fd:// paths
+     * the core cannot open, so we hand it its own parceled `Game` object
+     * instead. Verified on-device against AzaharPlus (io.github.lime3ds.android).
+     */
+    private val CITRA_FAMILY_PKGS = setOf(
+        "io.github.lime3ds.android", // AzaharPlus / Lime3DS
+        "org.citra.emu",             // Citra
+    )
+
+    private class CitraGameHolder(val ctor: java.lang.reflect.Constructor<*>, val gameCard: Any)
+
+    private val citraHolders = mutableMapOf<String, CitraGameHolder>()
+
+    /**
+     * Builds an instance of the emulator's own `org.citra.citra_emu.model.Game`
+     * by DexClassLoader-ing its APK (the framework Parcelable interface is
+     * shared, so putExtra round-trips byte-perfect through its @Parcelize
+     * writer). Returns null when [pkg] isn't installed or shaped like Citra.
+     */
+    private fun citraGame(context: Context, pkg: String, file: File): Any? {
+        val holder = citraHolders.getOrPut(pkg) {
+            val ai = context.packageManager.getApplicationInfo(pkg, 0)
+            val cl = DexClassLoader(ai.sourceDir, context.codeCacheDir.absolutePath, null, context.classLoader)
+            val gameClass = cl.loadClass("org.citra.citra_emu.model.Game")
+            val mtClass = cl.loadClass("org.citra.citra_emu.model.Game\$MediaType")
+            val gameCard = mtClass.enumConstants?.first { it.toString() == "GAME_CARD" }
+                ?: throw IllegalStateException("no GAME_CARD")
+            val ctor = gameClass.getDeclaredConstructor(
+                Boolean::class.javaPrimitiveType,
+                String::class.java, String::class.java, String::class.java,
+                Long::class.javaPrimitiveType, mtClass,
+                String::class.java, String::class.java,
+                Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+                IntArray::class.java, String::class.java, Boolean::class.javaPrimitiveType,
+                String::class.java,
+            )
+            CitraGameHolder(ctor, gameCard)
+        }
+        // The "!" prefix marks an already-native absolute path: Azahar's native
+        // TranslateFilePath() otherwise treats every path as relative to its
+        // configured user directory and prefixes it, breaking absolute paths.
+        return holder.ctor.newInstance(
+            true, file.nameWithoutExtension, "", "!" + file.absolutePath, 0L,
+            holder.gameCard, "", "", false, false, false, false, null,
+            "", false, file.name,
+        )
+    }
+
+    /**
+     * Launches [file] in a Citra-family emulator via the parceled-game intent.
+     * Returns false for anything else or on failure (caller falls back).
+     */
+    fun launchCitraFamily(context: Context, pkg: String, file: File): Boolean {
+        if (pkg !in CITRA_FAMILY_PKGS) return false
+        return try {
+            val game = citraGame(context, pkg, file) ?: return false
+            val intent = Intent()
+                .setClassName(pkg, "org.citra.citra_emu.activities.EmulationActivity")
+                .putExtra("game", game as Parcelable)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Best-effort launch of [file] in [pkg]: Citra-family parceled game when
+     * applicable, otherwise a plain content-URI VIEW intent.
+     */
+    fun launchFile(context: Context, pkg: String, file: File): Boolean {
+        if (launchCitraFamily(context, pkg, file)) return true
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+        return launchWith(context, pkg, uri, context.contentResolver.getType(uri))
     }
 
     /**

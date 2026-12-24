@@ -13,3 +13,6 @@ screen*.png
 .unsloth-packages/
 appdata/
 kotlin/
+
+# on-device test screenshots
+t*.png

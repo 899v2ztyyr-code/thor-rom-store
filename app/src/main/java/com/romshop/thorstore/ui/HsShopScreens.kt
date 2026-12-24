@@ -140,7 +140,7 @@ fun HsShopScreen(romsRoot: File, context: Context) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
         val mime = context.contentResolver.getType(uri)
         val saved = EmulatorPrefs.get(context, "hshop3ds")
-        if (saved == null || !EmulatorLauncher.launchWith(context, saved, uri, mime)) {
+        if (saved == null || !EmulatorLauncher.launchFile(context, saved, file)) {
             showPicker = true
         }
     }
@@ -310,11 +310,7 @@ fun HsShopScreen(romsRoot: File, context: Context) {
                         TextButton(onClick = {
                             showPicker = false
                             EmulatorPrefs.set(context, HS_SYSTEM_ID, app.pkg)
-                            val uri = FileProvider.getUriForFile(
-                                context, context.packageName + ".fileprovider", pf)
-                            EmulatorLauncher.launchWith(
-                                context, app.pkg, uri,
-                                context.contentResolver.getType(uri))
+                            EmulatorLauncher.launchFile(context, app.pkg, pf)
                         }) { Text(app.label) }
                     }
                 }

@@ -100,23 +100,42 @@ class DownloadManager(private val context: Context) {
                 part.delete()
             }
 
-            // --- Extract ---
-            onProgress(DownloadProgress("Extracting", 0f))
+            // --- Extract (only when the payload really is an archive) ---
             val extractedDir = File(stagingDir, "extracted-" + game.id)
-            extractedDir.mkdirs()
-            extractArchive(archive, extractedDir)
+            val romFile: File
+            val fromArchive: Boolean
+            if (isProbablyArchive(archive)) {
+                onProgress(DownloadProgress("Extracting", 0f))
+                extractedDir.mkdirs()
+                extractArchive(archive, extractedDir)
+                romFile = pickRomFile(extractedDir)
+                    ?: return@withContext DownloadResult.Error("No game file found inside the archive")
+                fromArchive = true
+            } else {
+                // Raw ROM served directly (e.g. plain .3ds/.nds from 1G1R sets).
+                // Clear any stale extraction folder left by a previous failed run.
+                extractedDir.deleteRecursively()
+                if (archive.extension.lowercase() !in romExtensions) {
+                    return@withContext DownloadResult.Error(
+                        "Unrecognised payload: not an archive and '." + archive.extension +
+                            "' is not a known game format"
+                    )
+                }
+                romFile = archive
+                fromArchive = false
+            }
 
             // --- Install ---
             onProgress(DownloadProgress("Installing", 0f))
-            val romFile = pickRomFile(extractedDir)
-                ?: return@withContext DownloadResult.Error("No game file found inside the archive")
             val finalFile = File(targetDir, romFile.name)
             if (!romFile.renameTo(finalFile)) {
                 romFile.copyTo(finalFile, overwrite = true)
                 romFile.delete()
             }
-            archive.delete()
-            extractedDir.deleteRecursively()
+            if (fromArchive) {
+                archive.delete()
+                extractedDir.deleteRecursively()
+            }
 
             onProgress(DownloadProgress("Done", 1f))
             DownloadResult.Success(finalFile)
@@ -133,6 +152,39 @@ class DownloadManager(private val context: Context) {
                 f.nameWithoutExtension.equals(baseName, ignoreCase = true) &&
                 f.name.substringAfterLast('.').lowercase() in romExtensions
         }
+    }
+
+    /**
+     * True when the staged payload really is a zip/7z archive, detected via
+     * magic bytes. 1G1R sets serve many systems as bare ROM files, so payloads
+     * must only be extracted when they actually are archives — otherwise a
+     * raw .3ds/.nds would blow up in ZipFile().
+     */
+    private fun isProbablyArchive(file: File): Boolean {
+        val m = ByteArray(6)
+        file.inputStream().use { input ->
+            var read = 0
+            while (read < m.size) {
+                val n = input.read(m, read, m.size - read)
+                if (n < 0) break
+                read += n
+            }
+        }
+        fun startsWith(vararg prefix: ByteArray): Boolean {
+            for (p in prefix) {
+                if (m.size < p.size) continue
+                var ok = true
+                for (i in p.indices) if (m[i] != p[i]) { ok = false; break }
+                if (ok) return true
+            }
+            return false
+        }
+        // PK\x03\x04 = zip, PK\x05\x06 = empty zip, 37 7A BC AF 27 1C = 7z
+        return startsWith(
+            byteArrayOf(0x50, 0x4B, 0x03, 0x04),
+            byteArrayOf(0x50, 0x4B, 0x05, 0x06),
+            byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C),
+        )
     }
 
     private fun extractArchive(archive: File, destDir: File) {

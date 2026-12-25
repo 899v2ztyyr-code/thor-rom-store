@@ -162,3 +162,33 @@ Approach: Thor exposes two displays (0 and 4). Options: launch a second Activity
 - adb at D:\android-sdk\platform-tools (export PATH); Thor = 6db4b5f1, 1920x1080 landscape, uiautomator dump is broken (null root) — use screencap + known coords
 - Build: `export JAVA_HOME=D:\jdk17 && ./gradlew assembleDebug -q` (~12s incremental), install via `adb install -r`
 - hShop UI test coords: hShop card (234,435), search field (525,284), search icon (1836,284), first Play (1780,590)
+
+---
+
+## 2026-12-25 (late): hShop broken-CIA fix + Azahar update + cia-sync
+
+### hShop Shrek investigation (RESOLVED as "hShop's fault"):
+- The "Shrek Forever After.cia" hShop serves is NOT a CIA: starts with ASCII "SHREKFOREVERVSKY52", exactly 64MiB, no header/ticket/TMD. All 4 hShop entries (3 EN + 1 ES) serve the same broken payload. User doesn't care — dropped.
+- Store fix (committed): `looksLikeCia()` magic-byte validation in HsShopScreens.kt — payload validated BEFORE promotion into ROMS/n3ds; failures show "hShop sent a broken file — try again" with Retry. Broken file renamed to .cia.bad on device.
+- hShop download flow now uses a private DownloadOutcome type (carries needsAzaharInstall); refreshInstalled counts valid .cia/.3ds on disk as "installed" (AzaharPlus 2127.1+ reads folder CIAs directly).
+
+### User updated Azahar (now 63fe7bbe5 = 2127.1+):
+- KEY CHANGE: AzaharPlus 2127.1+ reads .cia files from the games folder directly — no Install CIA step needed. VERIFIED on device: pushed a valid CIA into ROMS/n3ds → appeared in Azahar list instantly → tapped → booted to title screen. Store download folder == Azahar games folder == Azahar user dir (all /storage/6AA9-A858/ROMS/n3ds), so store download → Azahar pickup is fully automatic.
+
+### cia-sync (Claude's tool) installed and running:
+- Termux 0.119.0-beta.3 sideloaded, Python 3.14.11, `cia-sync` command available in Termux.
+- Config: cia=games=azahar=/storage/6AA9-A858/ROMS/n3ds (all one folder → "already_seen" mode: zero copying, lists only). Lists: cia_found.txt + cia_installed.txt in ROMS/n3ds.
+- Sync ran clean: 1 CIA found (MK7), 0 added, exit 0. Its value now = inventory/verification (flags broken CIAs), not copying.
+- Scripts at /sdcard/Download/cia_sync.py + cia_setup.sh (hash-verified); repo copies in project root.
+
+### Cocoon/ES-DE .cia support:
+- ROMS/n3ds/systeminfo.txt extended with ".cia .CIA" (backup: systeminfo.txt.bak). ES-DE scans that list → new CIAs will appear in Cocoon after a rescan and launch via %EMULATOR_AZAHARPLUS% %DATA% (Azahar boots .cia paths directly — verified).
+
+### Test files on device (safe to delete):
+- /storage/6AA9-A858/ROMS/n3ds/Test After Burner CIA.cia (valid-CIA test)
+- /storage/6AA9-A858/ROMS/n3ds/Shrek Forever After.cia.bad (64MiB junk)
+
+### NEXT:
+- User to confirm Cocoon shows the test CIA after rescan (3DS section).
+- Optionally delete test files once confirmed.
+- If hShop ever fixes Shrek, retry Get in the store.

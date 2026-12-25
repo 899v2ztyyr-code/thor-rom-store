@@ -1,0 +1,3 @@
+cia=/storage/6AA9-A858/ROMS/n3ds
+games=/storage/6AA9-A858/ROMS/n3ds
+azahar=/storage/6AA9-A858/ROMS/n3ds

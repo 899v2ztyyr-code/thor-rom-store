@@ -336,6 +336,14 @@ class DownloadManager(private val context: Context) {
 
             onProgress("Decrypting content", 50)
 
+            android.util.Log.d(
+                "ThorStore", "cia=${ciaFile.name} sigType=${tmdSigType.toString(16)} " +
+                "tikBody=$tikBody tmdBody=$tmdBody contentBase=$contentBase " +
+                "titleId=${titleId.toString(16)} cki=$commonKeyIndex " +
+                "titleKey=${titleKey.joinToString("") { "%02x".format(it) }} " +
+                "chunks=${chunks.size} first=${chunks.firstOrNull()}"
+            )
+
             // Decrypt content[0] (layer 1: CIA wrapper)
             if (chunks.isEmpty()) return Result.failure(Exception("No content chunks"))
             val chunk0 = chunks[0]
@@ -371,6 +379,7 @@ class DownloadManager(private val context: Context) {
             onProgress("Complete", 100)
             Result.success(outputFile)
         } catch (t: Throwable) {
+            android.util.Log.e("ThorStore", "convertCiaTo3ds failed for ${ciaFile.name}", t)
             Result.failure(t)
         }
     }
@@ -416,7 +425,11 @@ class DownloadManager(private val context: Context) {
         for (i in 0 until 16) {
             val a = (i + bs) % 16
             val b = (i + bs + 1) % 16
-            out[i] = ((key[a].toInt() shl bits) or (key[b].toInt() shr (8 - bits))).toByte()
+            // Mask to 0xFF first: toInt() sign-extends bytes >= 0x80, and the
+            // arithmetic shr would then smear 1-bits into the result.
+            val lo = (key[a].toInt() and 0xFF) shl bits
+            val hi = if (bits == 0) 0 else (key[b].toInt() and 0xFF) shr (8 - bits)
+            out[i] = (lo or hi).toByte()
         }
         return out
     }

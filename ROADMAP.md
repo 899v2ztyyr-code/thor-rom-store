@@ -192,3 +192,33 @@ Approach: Thor exposes two displays (0 and 4). Options: launch a second Activity
 - User to confirm Cocoon shows the test CIA after rescan (3DS section).
 - Optionally delete test files once confirmed.
 - If hShop ever fixes Shrek, retry Get in the store.
+
+---
+
+## 2026-12-25 (night): Converter restored + REAL bug found & fixed
+
+User asked to bring the CIA→3DS converter back. Restored `convertCiaTo3ds()` from
+git HEAD (the "delete conversion" commit was never committed — only working-tree).
+
+**The actual bug (finally found):** `lrot128()` sign-extension bug.
+`key[b].toInt() shr (8 - bits)` — Kotlin's `toInt()` sign-extends bytes ≥ 0x80,
+so the arithmetic shift smeared 1-bits into the rotated key. This corrupted
+`normalKey()` → wrong title key → "expected NCCH magic" on most CIAs.
+(Why After Burner "worked" on Dec 24: its title key bytes happened to survive
+the bug; Bella Sara's did not.)
+
+**Fix:** mask with `and 0xFF` before shifting, and guard `bits == 0`
+(`shr 8` would be a no-op / wrong). Validated: Python-derived title key
+`c2e75a4c…` now matches Kotlin output exactly; converted Bella Sara .3ds is
+byte-identical to the Python-validated conversion (md5 8af9071b…).
+
+**Also:**
+- Error logging added (`ThorStore` tag) — conversion failures are no longer silent.
+- hShop flow converts on download AND converts legacy `.cia` files in place
+  when you press Get again (so old CIA-only installs become Cocoon-launchable).
+- On-device e2e test passed: hShop → Get → download → validate → convert →
+  `.3ds` in ROMS/n3ds, "✓ Installed", no .cia left behind.
+- Converted Mario Kart 7 + Adventure Time CIAs → .3ds (pushed to device,
+  originals deleted).
+
+Remaining: user boot-test of Bella Sara 2 Demo .3ds in Azahar/Cocoon.

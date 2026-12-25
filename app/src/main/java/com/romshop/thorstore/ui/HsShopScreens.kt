@@ -162,7 +162,7 @@ fun HsShopScreen(romsRoot: File, context: Context) {
             states[title.id] = DownloadUiState.Progress("Downloading", 0f)
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    downloadHsCi(romsRoot, title, link) { phase, frac ->
+                    downloadHsCi(context, romsRoot, title, link) { phase, frac ->
                         states[title.id] = DownloadUiState.Progress(phase, frac)
                     }
                 }
@@ -172,7 +172,7 @@ fun HsShopScreen(romsRoot: File, context: Context) {
                         refreshInstalled()
                         android.widget.Toast.makeText(
                             context,
-                            "Saved to ROMS/n3ds \u2014 Azahar will pick it up automatically.",
+                            "Saved to ROMS/n3ds \u2014 launchable from Azahar and Cocoon.",
                             android.widget.Toast.LENGTH_LONG,
                         ).show()
                     }
@@ -342,7 +342,7 @@ private fun looksLikeCia(file: File): Boolean {
 
 /** Downloads a CIA (or archive) from a resolved hShop CDN link. */
 private fun downloadHsCi(
-    romsRoot: File, title: HsTitle, link: String,
+    context: Context, romsRoot: File, title: HsTitle, link: String,
     onPhase: (String, Float) -> Unit,
 ): DownloadOutcome {
     try {
@@ -351,9 +351,25 @@ private fun downloadHsCi(
         val existing = findInstalledByName(targetDir, base)
         if (existing != null) {
             val ext = existing.extension.lowercase()
-            if (ext == "3ds" || looksLikeCia(existing)) {
+            if (ext == "3ds") {
                 onPhase("Done", 1f)
-                return DownloadOutcome.Success(existing, needsAzaharInstall = ext == "cia")
+                return DownloadOutcome.Success(existing, needsAzaharInstall = false)
+            }
+            if (looksLikeCia(existing)) {
+                // Legacy CIA on disk: convert it in place so Cocoon/ES-DE
+                // can launch it too (ES-DE hands .cia paths to Azahar via a
+                // content URI the native loader rejects).
+                onPhase("Converting", 0f)
+                val converted = DownloadManager(context).convertCiaTo3ds(existing) { _, pct ->
+                    onPhase("Converting", pct / 100f)
+                }
+                onPhase("Done", 1f)
+                converted.onFailure { t ->
+                    android.util.Log.e("ThorStore", "in-place conversion failed for ${existing.name}", t)
+                }
+                return converted
+                    .map { DownloadOutcome.Success(it, needsAzaharInstall = false) }
+                    .getOrElse { DownloadOutcome.Success(existing, needsAzaharInstall = true) }
             }
             // Garbage placeholder (e.g. an HTML error page saved as .cia) —
             // remove it and download for real.
@@ -385,7 +401,7 @@ private fun downloadHsCi(
                 }
             }
         }
-        return finishHsDownload(targetDir, staging, part, base, ext, onPhase)
+        return finishHsDownload(context, targetDir, staging, part, base, ext, onPhase)
     } catch (t: Throwable) {
         return DownloadOutcome.Error(t.message ?: t.javaClass.simpleName)
     }
@@ -393,10 +409,11 @@ private fun downloadHsCi(
 
 /** Moves a finished download into place, unpacking archives if needed. */
 private fun finishHsDownload(
-    targetDir: File, staging: File, part: File, base: String, ext: String,
+    context: Context, targetDir: File, staging: File, part: File, base: String, ext: String,
     onPhase: (String, Float) -> Unit,
 ): DownloadOutcome {
     try {
+        val final: File
         if (ext == "cia" || ext == "3ds") {
             // Validate the payload BEFORE promoting it into ROMS/n3ds: hShop
             // can hand back an error page or truncated body that still saves
@@ -407,19 +424,35 @@ private fun finishHsDownload(
                     "hShop sent a broken file (not a valid CIA) \u2014 try again"
                 )
             }
-            val final = File(targetDir, base + "." + ext)
+            final = File(targetDir, base + "." + ext)
             if (!part.renameTo(final)) { part.copyTo(final, overwrite = true); part.delete() }
-            onPhase("Done", 1f)
-            return DownloadOutcome.Success(final, needsAzaharInstall = ext == "cia")
+        } else {
+            onPhase("Extracting", 0.5f)
+            val rom = extractFirstRom(part, staging, base)
+                ?: return DownloadOutcome.Error("No CIA found inside the archive")
+            final = File(targetDir, rom.name)
+            if (!rom.renameTo(final)) { rom.copyTo(final, overwrite = true); rom.delete() }
+            part.delete()
         }
-        onPhase("Extracting", 0.5f)
-        val rom = extractFirstRom(part, staging, base)
-            ?: return DownloadOutcome.Error("No CIA found inside the archive")
-        val final = File(targetDir, rom.name)
-        if (!rom.renameTo(final)) { rom.copyTo(final, overwrite = true); rom.delete() }
-        part.delete()
+        // Convert CIA -> .3ds so the game is launchable from BOTH Azahar and
+        // Cocoon/ES-DE (ES-DE's content-URI launch path chokes on .cia).
+        // The converter deletes the .cia on success; on failure we keep it
+        // (AzaharPlus 2127.1+ can still boot a .cia from the folder).
+        if (final.extension.equals("cia", true)) {
+            onPhase("Converting", 0f)
+            val converted = DownloadManager(context).convertCiaTo3ds(final) { stage, pct ->
+                onPhase("Converting: $stage", pct / 100f)
+            }
+            converted.onSuccess { f ->
+                onPhase("Done", 1f)
+                return DownloadOutcome.Success(f, needsAzaharInstall = false)
+            }
+            converted.onFailure { t ->
+                android.util.Log.e("ThorStore", "post-download conversion failed for ${final.name}", t)
+            }
+        }
         onPhase("Done", 1f)
-        return DownloadOutcome.Success(final, needsAzaharInstall = true)
+        return DownloadOutcome.Success(final, needsAzaharInstall = final.extension.equals("cia", true))
     } catch (t: Throwable) {
         return DownloadOutcome.Error(t.message ?: t.javaClass.simpleName)
     }

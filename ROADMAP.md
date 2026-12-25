@@ -222,3 +222,32 @@ byte-identical to the Python-validated conversion (md5 8af9071b…).
   originals deleted).
 
 Remaining: user boot-test of Bella Sara 2 Demo .3ds in Azahar/Cocoon.
+
+---
+
+## 2026-12-25 (late night): Session wrap-up — converter verified, NEW issue logged
+
+**Confirmed working (user-tested):** all pre-converted .3ds games (Bella Sara 2 Demo,
+Mario Kart 7, Adventure Time) boot perfectly in BOTH Cocoon and Azahar.
+
+**OPEN ISSUE for next session:** games downloaded fresh through the app afterwards
+"didn't automatically work." Not yet diagnosed. Candidate causes to check, in order:
+1. **Cocoon/ES-DE needs a rescan** to pick up new files — check if the game even
+   appears in Cocoon's list before assuming a conversion problem.
+2. **Check `adb logcat -s ThorStore:*`** right after a download — conversion
+   failures now log with the actual exception (added this session).
+3. **Check what landed in ROMS/n3ds** — is it .cia (conversion failed/skipped),
+   .3ds (conversion worked), or .part/.downloads leftover (download never finished)?
+4. **Archive-path downloads** (hShop 7z/zip): extractFirstRom → .cia → conversion
+   path — verify this branch actually converts (only the direct-CIA branch was
+   e2e-tested on device).
+5. hShop-side breakage (like the old Shrek bad payload) — looksLikeCia() should
+   catch it and the row should say "broken file"; confirm that's what happened.
+6. If a .cia IS left behind for a specific game: press Get on it again — the
+   in-place conversion path should convert it (also untested on device).
+
+**Known-good state:** converter algorithm verified byte-identical vs Python
+reference; lrot128 sign-extension bug fixed (commit b66f82f, pushed).
+
+**Next session start-here:** ask user WHICH games failed, get the exact titles,
+then run the checklist above (logcat + ls of ROMS/n3ds first — 2 minutes, no guessing).

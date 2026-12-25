@@ -251,3 +251,71 @@ reference; lrot128 sign-extension bug fixed (commit b66f82f, pushed).
 
 **Next session start-here:** ask user WHICH games failed, get the exact titles,
 then run the checklist above (logcat + ls of ROMS/n3ds first — 2 minutes, no guessing).
+
+---
+
+## 2026-12-25 (very late night): Switch + GameCube/Wii — source research done, implementation not started
+
+Owner asked what it takes to add **Switch** and **GameCube/Wii** downloads to the store.
+Research session only — no code changed. Findings below are the plan input for next session.
+
+### Emulators on the Thor (verified via adb 2026-12-25)
+- `org.dolphinemu.dolphinemu` — Dolphin **2609b** (versionCode 43134) → GC/Wii
+- `dev.eden.eden_emulator` — Edén **1f6734c** (versionCode 32873047) → Switch
+- `dev.nxnative.android.peanuts` — Peanut Native **0.2.2.1** → Switch (alt)
+
+### Launch contracts (checked via `adb shell dumpsys package` + upstream source)
+- **Edén (Switch)**: `org.yuzu.yuzu_emu.activities.EmulationActivity` HAS a
+  `content://` intent filter → FileProvider content URIs should work like other
+  Yuzu-family emulators. NOT yet e2e-tested on device with a real XCI/NSP.
+- **Dolphin (GC/Wii)**: NO file/content-URI intent filter. Only:
+  - `dolphinemu://app` → AppLinkActivity, which launches by **gameId from Dolphin's
+    own game-file cache** (i.e. games Dolphin has already scanned), not arbitrary paths.
+  - `GET_CONTENT` → CustomFilePickerActivity (Dolphin's own SAF picker).
+  → Expect the melonDS-style flow: install into `ROMS/gc` (+`ROMS/wii`), Dolphin
+  library scan picks it up, user taps it in Dolphin (1 extra tap). Test on device
+  FIRST whether anything better exists (e.g. passing a path extra to MainActivity,
+  or whether Dolphin scans arbitrary dirs). Do NOT build UI around an assumption here.
+- EmulationActivity.launch in upstream Dolphin takes GameFile + disc paths — there is
+  no exported "launch this file" activity.
+
+### Sources found on Internet Archive (searched 2026-12-25)
+- **GameCube — SOLVED**: item `GCN-1G1R-MattB258` — 680 .7z files, 523 GB.
+  Same curator/format as existing DS/GBA/NES 1G1R sets → existing
+  download→7z-extract→install pipeline works as-is. Names are No-Intro style
+  ("007 - Agent Under Fire (USA) (Rev 1).7z"). Inner file format NOT yet verified
+  (expect .ciso/.rvz/.gcm/.iso — must check one download before whitelisting).
+  Note: 1 .rar file in the item — the generator's exts filter (.7z only) skips it.
+- **Wii — partial**: Arquivista RVZ sets:
+  - `Wii-p2-US-Arquivista` (456 rvz, 757 GB, L–S), `Wii-p3-US-Arquivista` (213 rvz, 379 GB, T–Z)
+  - `Wii-p1-EU-Arquivista` (503 rvz, 825 GB, #–K), `Wii-p3-EU-Arquivista` (234 rvz, 454 GB, T–Z)
+  - `Wii-p1-US-Arquivista` EXISTS but is dark/empty (no file list) → unusable for now.
+  → US part-1 (#–K) missing; options: ship EU part-1 + US parts 2/3 (mixed regions),
+    or find another US #-K source (Vimm's? torrent?). Decide next session.
+  - Dolphin runs .rvz natively; ES-DE `wii` folder + systeminfo extension list needs
+    ".rvz .RVZ" added (same treatment as the .cia addition to n3ds systeminfo).
+- **Switch — NO good IA source** (searched exhaustively): no 1G1R set exists; biggest
+  candidates are tiny/partial (`Velho_XB_Switch` 32 games from 2022, kiosk demos,
+  one-game NSP items). **Source decision deferred — owner wants to discuss**
+  (candidates: libtorrent4j torrent transport vs scraping Vimm's Lair Switch vault
+  vs small curated starter catalog). Everything else about the Switch section can be
+  planned/built independently of the source choice.
+
+### What implementation will need (once sources are settled)
+1. `scripts/make_catalog.py`: add `gc` (GCN-1G1R-MattB258, exts .7z) and `wii`
+   (Arquivista items, exts .rvz) entries; remove/replace the COMING_SOON stubs for gc.
+   Switch entry depends on the source discussion.
+2. Install-extension whitelist in DownloadManager: add .rvz/.iso/.gcm/.ciso/.wbfs/.wia
+   (+ .xci/.nsp/.nsz/.nsa when Switch source is decided). Verify GC 7z inner format first.
+3. Per-system default emulators: gc+wii → org.dolphinemu.dolphinemu; switch → Eden/Peanut.
+4. EmulatorLauncher: Dolphin has no content-URI path → implement/verify the
+   library-scan flow (and check whether Dolphin's games dir can BE ROMS/gc so no copy).
+5. ES-DE systeminfo.txt for `gc`/`wii`/`switch` folders: extension lists (Dolphin:
+   .rvz .iso .gcm .ciso .wbfs; Eden: .xci .nsp .nsz) + emulator launch commands —
+   check what Retro Game Corps' systeminfo already ships before editing.
+6. On-device e2e test: one GC game (Get → ROMS/gc → Dolphin sees & boots it) and one
+   Wii RVZ; then Switch once its source exists.
+
+### Still open from earlier (unchanged)
+- Fresh hShop downloads "didn't automatically work" — diagnostic checklist in the
+  2026-12-25 (late night) section above still applies; converter itself verified.

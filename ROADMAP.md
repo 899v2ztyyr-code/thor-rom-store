@@ -130,3 +130,35 @@ Approach: Thor exposes two displays (0 and 4). Options: launch a second Activity
 - `.gitignore` — added Chrome/Microsoft cache dirs, test artifacts
 
 **Next**: Test full hShop download flow on-device (download CIA → auto-convert → install .3ds → Play launches it)
+
+---
+
+## 2026-12-24 (late): hShop on-device test — bug found, fix scoped
+
+### What happened tonight:
+- **hShop Play button works on device** — tap → onLaunch → file lookup all verified via new ThorStore logcat logging (app previously had zero logging)
+- **BUG FOUND**: tapping Play launched the stale `3D After Burner II.cia` straight to Azahar → "Invalid application format" (`core.cpp:317: Failed to obtain loader`). Two root causes:
+  1. hShop screen had its own download path (`HsShopScreens.kt: downloadHsCi/finishHsDownload`) that never called the converter (Shrek Forever After.cia sits unconverted in ROMS/n3ds because of this)
+  2. `onLaunch` picked the FIRST file matching the base name, .cia or not
+- **Converter bug found**: `convertCiaTo3ds()` fails on real CIAs with "Layer 1 decryption failed: expected NCCH magic". Cause: it uses the **title key directly** as the content key. Correct 3DS CIA scheme (what the validated Python prototype did):
+  - `contentKey = AES-CBC-MAC(titleKey, u32le(contentIndex) + 12 zero bytes)` — i.e. encrypt that one 16-byte block with AES-CBC (zero IV) using the title key
+  - then AES-CTR decrypt content with contentKey, counter IV = index BE in first 2 bytes + zeros (Kotlin already has this part right)
+  - Device CIA is byte-identical (md5 e3406386956dd76138f27b9a457ff720) to `cia_afterburner.cia` which the Python prototype converted successfully → known-good output is `3D_After_Burner_II_decrypted.3ds` (boots on Thor)
+- CIA parsing in Kotlin verified correct in Python: header/tik/tmd offsets fine, sigType 0x10004 → 0x100 sig, contentCount=2 @ tmdBody+0x9E
+
+### Fixes already committed (built + installed on Thor, tested):
+- `HsShopScreens.kt`: hShop download now auto-converts CIAs (direct + archive paths); `onLaunch` prefers bootable .3ds over .cia and converts on-the-fly if only a CIA exists; stale unconverted CIAs get converted instead of skipped as "installed"
+- `EmulatorLauncher.kt`: no more silent `catch → false` (logs now)
+- Logging added throughout launch path (tag `ThorStore`)
+
+### TOMORROW'S PLAN (single focused fix):
+1. **Validate content-key derivation in Python** (`cryptography` lib available): derive contentKey via CBC-MAC, CTR-decrypt content[0], compare md5 to `3D_After_Burner_II_decrypted.3ds`. Get title keys/normalKey constants from DownloadManager.kt (COMMON_KEYS, SLOT_0x3D_KEY_X, GENERATOR, normalKey()).
+2. **Port fix to `convertCiaTo3ds()`**: insert contentKey derivation between title-key decrypt and content decrypt.
+3. Rebuild → install → tap Play on 3D After Burner II → expect: converts → Azahar boots title screen.
+4. Also test Shrek Forever After (stale .cia path exercises on-the-fly conversion) and a fresh hShop download end-to-end.
+5. Commit + push; then Phase 2 is truly done.
+
+### Environment notes:
+- adb at D:\android-sdk\platform-tools (export PATH); Thor = 6db4b5f1, 1920x1080 landscape, uiautomator dump is broken (null root) — use screencap + known coords
+- Build: `export JAVA_HOME=D:\jdk17 && ./gradlew assembleDebug -q` (~12s incremental), install via `adb install -r`
+- hShop UI test coords: hShop card (234,435), search field (525,284), search icon (1836,284), first Play (1780,590)

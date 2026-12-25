@@ -143,7 +143,11 @@ object EmulatorLauncher {
     fun launchCitraFamily(context: Context, pkg: String, file: File): Boolean {
         if (pkg !in CITRA_FAMILY_PKGS) return false
         return try {
-            val game = citraGame(context, pkg, file) ?: return false
+            val game = citraGame(context, pkg, file)
+            if (game == null) {
+                android.util.Log.w("ThorStore", "citraGame returned null for ${file.name}")
+                return false
+            }
             val intent = Intent()
                 .setClassName(pkg, "org.citra.citra_emu.activities.EmulationActivity")
                 .putExtra("game", game as Parcelable)
@@ -151,6 +155,7 @@ object EmulatorLauncher {
             context.startActivity(intent)
             true
         } catch (t: Throwable) {
+            android.util.Log.w("ThorStore", "launchCitraFamily failed for ${file.name}", t)
             false
         }
     }

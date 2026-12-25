@@ -57,6 +57,7 @@ import com.romshop.thorstore.hshop.HsDownloadResolver
 import com.romshop.thorstore.hshop.HsShopApi
 import com.romshop.thorstore.hshop.HsSubcategory
 import com.romshop.thorstore.hshop.HsTitle
+import com.romshop.thorstore.download.DownloadManager
 import com.romshop.thorstore.download.DownloadResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -133,15 +134,53 @@ fun HsShopScreen(romsRoot: File, context: Context) {
     }
 
     fun onLaunch(title: HsTitle) {
-        val file = File(romsRoot, "n3ds").listFiles()
-            ?.firstOrNull { it.nameWithoutExtension.equals(hsBaseName(title), ignoreCase = true) }
+        val base = hsBaseName(title)
+        val files = File(romsRoot, "n3ds").listFiles()
+            ?.filter { it.isFile && it.nameWithoutExtension.equals(base, ignoreCase = true) }
             ?: return
-        pendingFile = file
-        val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
-        val mime = context.contentResolver.getType(uri)
-        val saved = EmulatorPrefs.get(context, "hshop3ds")
-        if (saved == null || !EmulatorLauncher.launchFile(context, saved, file)) {
-            showPicker = true
+        android.util.Log.d("ThorStore", "onLaunch '${title.name}' base='$base' matches=${files.map { it.name }}")
+
+        fun launchIt(file: File) {
+            android.util.Log.d("ThorStore", "launchIt ${file.name} (${file.length()} bytes)")
+            pendingFile = file
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            val mime = context.contentResolver.getType(uri)
+            val saved = EmulatorPrefs.get(context, "hshop3ds")
+            val ok = saved != null && EmulatorLauncher.launchFile(context, saved, file)
+            android.util.Log.d("ThorStore", "launchIt saved='$saved' launched=$ok")
+            if (saved == null || !ok) {
+                showPicker = true
+            }
+        }
+
+        // Prefer a bootable file (.3ds etc.) over an unconverted .cia.
+        val bootable = files.firstOrNull { !it.extension.equals("cia", ignoreCase = true) }
+        if (bootable != null) {
+            launchIt(bootable)
+            return
+        }
+        // Only an unconverted CIA is on disk (e.g. downloaded before the converter
+        // existed) — convert it now, then launch the result.
+        val cia = files.first()
+        android.util.Log.d("ThorStore", "onLaunch: only CIA on disk (${cia.name}) — converting")
+        states[title.id] = DownloadUiState.Progress("Converting CIA", 0f)
+        scope.launch {
+            val conv = withContext(Dispatchers.IO) {
+                DownloadManager(context).convertCiaTo3ds(cia) { _, pct ->
+                    states[title.id] = DownloadUiState.Progress("Converting CIA", pct / 100f)
+                }
+            }
+            android.util.Log.d("ThorStore", "onLaunch: conversion result=${conv.isSuccess} ${conv.exceptionOrNull()?.message ?: ""}")
+            conv.fold(
+                onSuccess = { f ->
+                    if (f != cia) cia.delete()
+                    states.remove(title.id)
+                    launchIt(f)
+                },
+                onFailure = {
+                    states[title.id] = DownloadUiState.Failed("CIA conversion failed: ${it.message}")
+                },
+            )
         }
     }
 
@@ -160,7 +199,7 @@ fun HsShopScreen(romsRoot: File, context: Context) {
             states[title.id] = DownloadUiState.Progress("Downloading", 0f)
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    downloadHsCi(romsRoot, title, link) { phase, frac ->
+                    downloadHsCi(romsRoot, title, link, DownloadManager(context)) { phase, frac ->
                         states[title.id] = DownloadUiState.Progress(phase, frac)
                     }
                 }
@@ -343,14 +382,24 @@ private fun findInstalledByName(dir: File, base: String): File? =
 
 /** Downloads a CIA (or archive) from a resolved hShop CDN link. */
 private fun downloadHsCi(
-    romsRoot: File, title: HsTitle, link: String,
+    romsRoot: File, title: HsTitle, link: String, dm: DownloadManager,
     onPhase: (String, Float) -> Unit,
 ): DownloadResult {
     try {
         val targetDir = File(romsRoot, "n3ds").apply { mkdirs() }
         val base = hsBaseName(title)
-        findInstalledByName(targetDir, base)?.let {
-            onPhase("Done", 1f); return DownloadResult.Success(it)
+        val existing = findInstalledByName(targetDir, base)
+        if (existing != null && !existing.extension.equals("cia", true)) {
+            onPhase("Done", 1f); return DownloadResult.Success(existing)
+        }
+        if (existing != null) {
+            // A stale unconverted CIA is on disk — convert it instead of re-downloading.
+            onPhase("Converting CIA", 0f)
+            return dm.convertCiaTo3ds(existing) { _, pct -> onPhase("Converting CIA", pct / 100f) }
+                .fold(
+                    onSuccess = { f -> existing.delete(); onPhase("Done", 1f); DownloadResult.Success(f) },
+                    onFailure = { DownloadResult.Error("CIA conversion failed: ${it.message}") },
+                )
         }
         // hShop token links ("/content/19?token=...") carry no extension;
         // everything in the games categories is a CIA.
@@ -378,23 +427,32 @@ private fun downloadHsCi(
                 }
             }
         }
-        return finishHsDownload(targetDir, staging, part, base, ext, onPhase)
+        return finishHsDownload(targetDir, staging, part, base, ext, dm, onPhase)
     } catch (t: Throwable) {
         return DownloadResult.Error(t.message ?: t.javaClass.simpleName)
     }
 }
 
-/** Moves a finished download into place, unpacking archives if needed. */
+/** Moves a finished download into place, unpacking archives and converting CIAs if needed. */
 private fun finishHsDownload(
     targetDir: File, staging: File, part: File, base: String, ext: String,
+    dm: DownloadManager,
     onPhase: (String, Float) -> Unit,
 ): DownloadResult {
     try {
         if (ext == "cia" || ext == "3ds") {
             val final = File(targetDir, base + "." + ext)
             if (!part.renameTo(final)) { part.copyTo(final, overwrite = true); part.delete() }
-            onPhase("Done", 1f)
-            return DownloadResult.Success(final)
+            if (ext == "3ds") {
+                onPhase("Done", 1f)
+                return DownloadResult.Success(final)
+            }
+            onPhase("Converting CIA", 0f)
+            return dm.convertCiaTo3ds(final) { _, pct -> onPhase("Converting CIA", pct / 100f) }
+                .fold(
+                    onSuccess = { f -> final.delete(); onPhase("Done", 1f); DownloadResult.Success(f) },
+                    onFailure = { DownloadResult.Error("CIA conversion failed: ${it.message}") },
+                )
         }
         onPhase("Extracting", 0.5f)
         val rom = extractFirstRom(part, staging, base)
@@ -402,8 +460,12 @@ private fun finishHsDownload(
         val final = File(targetDir, rom.name)
         if (!rom.renameTo(final)) { rom.copyTo(final, overwrite = true); rom.delete() }
         part.delete()
-        onPhase("Done", 1f)
-        return DownloadResult.Success(final)
+        onPhase("Converting CIA", 0f)
+        return dm.convertCiaTo3ds(final) { _, pct -> onPhase("Converting CIA", pct / 100f) }
+            .fold(
+                onSuccess = { f -> final.delete(); onPhase("Done", 1f); DownloadResult.Success(f) },
+                onFailure = { DownloadResult.Error("CIA conversion failed: ${it.message}") },
+            )
     } catch (t: Throwable) {
         return DownloadResult.Error(t.message ?: t.javaClass.simpleName)
     }

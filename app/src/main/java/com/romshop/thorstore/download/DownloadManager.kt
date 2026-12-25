@@ -277,7 +277,7 @@ class DownloadManager(private val context: Context) {
      * - Layer 1: CIA content wrapped in AES-CBC (title key + per-content CTR)
      * - Layer 2: NCCH retail encryption (Azahar handles this at boot)
      */
-    private fun convertCiaTo3ds(ciaFile: File, onProgress: (String, Int) -> Unit): Result<File> {
+    fun convertCiaTo3ds(ciaFile: File, onProgress: (String, Int) -> Unit): Result<File> {
         return try {
             val ciaBytes = ciaFile.readBytes()
 

@@ -446,3 +446,49 @@ rebuild + reinstall the APK (stale-APK gotcha above).
    (checklist above). NOTE: could be folded into the PS1 chat since both
    are download-pipeline issues; owner may prefer keeping it last — their
    call. Diagnosis is cheap (logcat + ls of ROMS/n3ds).
+
+---
+
+## 2026-12-26 (PS1 fix chat): PS1 401 FIXED — e2e verified on device
+
+**Catalog: 16 systems / 21,395 games** (psx 1,374 → 4,338 games). e2e on
+device 6db4b5f1: Get → install → Play → DuckStation boots the title screen.
+
+### What changed
+- `scripts/make_catalog.py`: psx entry switched
+  `PS1_US_CHD_Arquivista` (IA access-restricted → 401) →
+  `ps1-1g1r-mattb258_20260404` (unrestricted, verified: anonymous range
+  request returns HTTP 206 + valid CHD magic). Old entry parked commented.
+- The new item serves **4353 bare .chd files** (no 7z) — they flow through
+  the existing raw-passthrough install path, exactly as predicted by the
+  ops-centre diagnosis. No code changes needed in the app.
+- **Region decision: keep ALL regions (no Japan exclusion).** The set is
+  genuinely 1G1R and 2424 of its 2590 Japan titles are Japan-ONLY (no
+  USA/EU twin), so filtering Japan would drop 56% of the library
+  (4338 → 1760 games). Default REGION_PRIORITY (USA > Europe > … > Japan)
+  already prefers Western releases for the few titles that have both.
+  DuckStation boots JP titles fine. Documented in the psx entry comment.
+- Generator gotcha found: `--systems psx` **replaces** the whole
+  catalog.json (it doesn't merge). After a partial regeneration you must
+  rerun with no `--systems` to get all 16 systems back. (Listings are
+  cached in `scripts/ia_cache/`, so full regen is fast.)
+
+### E2e evidence (device 6db4b5f1, 2026-12-26 ~20:45 UTC)
+- Rebuilt (assembleDebug) + reinstalled per the stale-APK gotcha; home
+  screen shows "21395 games · 16 systems", PS1 tile "4338 games · 974.6 GB".
+- PS1 → search "American Pool" (smallest USA title, 1.1 MB) → Get →
+  downloaded without 401 → `ROMS/psx/American Pool (USA).chd`
+  1,137,341 bytes = byte-identical to catalog size.
+- Play → DuckStation opened with the game detected → boot → DigiCube logo
+  → "American Pool" title screen rendered (press START).
+- **BIOS note:** DuckStation had NO BIOS on the device. Pushed SCPH1001.BIN
+  (IA item `PS1Bios`, unrestricted) to its bios dir; a copy is kept at
+  `/storage/6AA9-A858/ROMS/BIOS/psx/SCPH1001.BIN`. If DuckStation data is
+  ever cleared, re-copy from there.
+
+### Left for the ops centre
+- Nothing blocking. Next in queue per plan: UI chat (thor-store-design),
+  then Switch (source still TBD).
+- Optional polish: PS1 "Default emulator: not set" — the Play flow relies
+  on the Android chooser. Could default psx → DuckStation like gc/wii →
+  Dolphin (small app change, left out of this task).

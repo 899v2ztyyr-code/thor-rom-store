@@ -98,8 +98,19 @@ SYSTEMS = [
     },
     {
         "id": "psx", "name": "PlayStation", "folder": "psx",
-        "item": "PS1_US_CHD_Arquivista", "exts": [".chd"],
-        "note": "US region, Redump CHD",
+        # 2026-12-26: PS1_US_CHD_Arquivista is access-restricted on IA
+        # (anonymous downloads -> HTTP 401). Replaced by the mattb258 1G1R
+        # set: 4353 BARE .chd files (no 7z wrappers), unrestricted, ~976 GB.
+        # Bare .chd flows through the existing raw-passthrough install path.
+        # "item": "PS1_US_CHD_Arquivista",  # parked: restricted on IA
+        "item": "ps1-1g1r-mattb258_20260404", "exts": [".chd"],
+        # Region decision (2026-12-26): keep ALL regions, no Japan exclusion.
+        # The set is genuinely 1G1R: 2424 of 2590 Japan titles are Japan-ONLY
+        # (no USA/EU twin in this set), so filtering Japan would drop 56% of
+        # the library. The default REGION_PRIORITY (USA > Europe > ... >
+        # Japan) already prefers Western releases for the handful of titles
+        # that do have both. DuckStation boots JP titles fine.
+        "note": "Redump 1G1R CHD set (bare .chd, all regions; JP-only titles kept)",
     },
     {
         "id": "gc", "name": "Nintendo GameCube", "folder": "gc",

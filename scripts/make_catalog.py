@@ -109,12 +109,16 @@ SYSTEMS = [
     },
     {
         "id": "wii", "name": "Nintendo Wii", "folder": "wii",
-        # EU-first per owner decision (2026-12-26). The EU Arquivista sets cover
-        # #\u2013K and T\u2013Z only; US part 2 (L\u2013S) fills the alphabet gap.
-        "items": ["Wii-p1-EU-Arquivista", "Wii-p3-EU-Arquivista", "Wii-p2-US-Arquivista"],
-        "item": "Wii-p1-EU-Arquivista", "exts": [".rvz"],
+        # 2026-12-26: the EU/US Arquivista RVZ sets (Wii-p1/p2/p3) are now
+        # ACCESS-RESTRICTED on archive.org (anonymous downloads -> HTTP 401),
+        # so they are parked here for when that changes (EU-first per owner
+        # decision). Meanwhile the "shovelware vault" complete NTSC-U 1G1R
+        # RVZ sets download anonymously and cover the whole library.
+        "items": ["shovelware-vault-wii", "shovelware-part2"],
+        # "items": ["Wii-p1-EU-Arquivista", "Wii-p3-EU-Arquivista", "Wii-p2-US-Arquivista"],
+        "item": "shovelware-vault-wii", "exts": [".rvz"],
         "region_priority": EU_FIRST_PRIORITY,
-        "note": "EU-first RVZ sets (US part-2 fills the L-S gap); Dolphin boots RVZ natively",
+        "note": "Complete NTSC-U 1G1R RVZ sets (EU Arquivista sets are IA login-restricted); Dolphin boots RVZ natively",
     },
 ]
 

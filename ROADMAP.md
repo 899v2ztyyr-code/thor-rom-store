@@ -341,3 +341,49 @@ SEPARATE design-only repo (no rom logic in it). It produces a written design spe
 (colors, typography, spacing, component states, dual-screen layout rules) — not just
 mockup images, because images lose exact values. The UI chat implements that spec in
 the main repo. Flow: Claude → design repo → UI chat → main repo.
+
+---
+
+## 2026-12-26 (GC/Wii chat report): GameCube + Wii SHIPPED — e2e verified on device
+
+**Catalog: 16 systems / 18,548 games.** Two new systems, both e2e-tested on the
+Thor (Get → install → Play → Dolphin boots the game, no extra taps).
+
+### What shipped
+- **GameCube** (`gc`, 679 games / 486.5 GB): IA item `GCN-1G1R-MattB258`, per-game
+  `.7z`. Inner format **verified: `.rvz`** (Dolphin 2609b boots it directly).
+- **Wii** (`wii`, 1370 games / 2027.6 GB): **source switched mid-task** — the
+  Arquivista EU/US RVZ sets are now `access-restricted-item=true` on archive.org:
+  every anonymous file download returns **HTTP 401** (cookies don't help; IA login
+  required). New source: `shovelware-vault-wii` + `shovelware-part2` (complete
+  NTSC-U 1G1R RVZ sets, anonymous downloads verified; includes 131 EU variants).
+  The Arquivista entries stay parked (commented) in `make_catalog.py` for when
+  that changes. EU-first region priority applies to gc + wii and is working
+  (e.g. EU variants preferred where they exist).
+- **App**: install whitelist extended (.rvz .gcm .gcz .ciso .wbfs .wia .tgc .wad);
+  default emulator for gc+wii = Dolphin; Dolphin launch contract
+  (`MainActivity` + `AutoStartFile` extra, plain absolute path → straight into
+  `EmulationActivity`; percent-encoded `file://` URIs do NOT work) implemented and
+  verified. ES-DE `systeminfo.txt` in `ROMS/gc` + `ROMS/wii` already list
+  .rvz/.iso/.gcm/.ciso/.wbfs — no edit needed.
+
+### E2e evidence (device 6db4b5f1, 2026-12-26 ~17:35 UTC)
+- Wii: "Challenge Me - Brain Puzzles 2 (Europe)" Get → `ROMS/wii/…(Rev 2).rvz`
+  231,596,468 bytes, byte-identical to the vault file → Play → Dolphin
+  EmulationActivity → Wii Remote manual screen → main menu rendered.
+- GameCube: Animal Crossing already in `ROMS/gc` (6 rvz installed) → Play →
+  Nintendo logo. `ROMS/gc` also shows EU picks (Speed Challenge (Europe)).
+
+### Gotcha found (for the ops centre)
+The 401 failure the owner hit at 16:59 was **a stale APK, not the vault source**:
+the device still ran the previous build whose BUNDLED catalog pointed at
+Arquivista. The catalog is a build-time asset — after regenerating
+`catalog.json` you must `assembleDebug` + `adb install -r`, not just push.
+(Device home screen now shows "18548 games · 16 systems"; rows show vault sizes
+220.9 MB / 230.7 MB.)
+
+### Left for the ops centre
+- Nothing blocking. Switch still awaits the source decision (torrent vs Vimm's
+  scrape vs curated starter) — unchanged.
+- Optional: if Arquivista ever becomes anonymous again, uncomment those entries;
+  or find an EU-complete Wii source (current vault set is NTSC-U 1G1R + 131 EU).

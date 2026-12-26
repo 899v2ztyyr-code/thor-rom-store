@@ -319,3 +319,25 @@ Research session only — no code changed. Findings below are the plan input for
 ### Still open from earlier (unchanged)
 - Fresh hShop downloads "didn't automatically work" — diagnostic checklist in the
   2026-12-25 (late night) section above still applies; converter itself verified.
+
+---
+
+## 2026-12-26: Chat structure + Wii region decision + Claude design handoff
+
+**Workflow decided by owner:** this chat is the OPERATIONS CENTRE (planning,
+integration, merging). Specialized chats do single tasks and report back here:
+1. **GC/Wii chat** — implements GameCube + Wii (sources already in ROADMAP above)
+2. **Switch chat** — later, torrent transport (source TBD)
+3. **UI chat** — eShop-quality UI, dual-screen (Thor display 0 + display 4)
+
+**Wii region decision: EU PREFERRED.** Owner grew up with European versions and
+does not care about US part-1. → Use `Wii-p1-EU-Arquivista` (#–K, 503 rvz) and
+`Wii-p3-EU-Arquivista` (T–Z, 234 rvz); skip US parts entirely unless a gap is found.
+Apply the same EU-first preference to GameCube selection in the catalog generator
+(REGION_PRIORITY currently favors USA — flip Europe first for gc/wii).
+
+**Claude (design-only) handoff plan:** Claude won't touch ROM code, so it gets a
+SEPARATE design-only repo (no rom logic in it). It produces a written design spec
+(colors, typography, spacing, component states, dual-screen layout rules) — not just
+mockup images, because images lose exact values. The UI chat implements that spec in
+the main repo. Flow: Claude → design repo → UI chat → main repo.

@@ -387,3 +387,62 @@ Arquivista. The catalog is a build-time asset — after regenerating
   scrape vs curated starter) — unchanged.
 - Optional: if Arquivista ever becomes anonymous again, uncomment those entries;
   or find an EU-complete Wii source (current vault set is NTSC-U 1G1R + 131 EU).
+
+---
+
+## 2026-12-26 (ops centre): reviews + next-wave plan
+
+### GC/Wii chat: DONE ✅ (verified by owner + e2e in their report above)
+16 systems / 18,548 games. No action needed. Note the stale-APK gotcha:
+catalog.json is a BUILD-TIME asset — always rebuild + reinstall after
+regenerating it.
+
+### Claude design repo: REVIEWED ✅ — high quality, ready for the UI chat
+`899v2ztyyr-code/thor-store-design` (private) now has 6 specs (~58 KB) +
+11 mockups + a themes spec beyond the brief:
+- `docs/specs/01-visual-language.md` — token-based palette (Black default,
+  OLED-pure-black bg), contrast ratios verified, typography/spacing/radii,
+  density-override trick for the dual screens (dp frame 960x540 top /
+  620x540 bottom regardless of reported density)
+- `02-home-and-systems.md`, `03-dual-screen.md` (bottom = systems/details/
+  downloads panels + mini player), `04-components-and-states.md`,
+  `05-gamepad-navigation.md`, `06-themes.md` (Light/Dark/Cocoon themes)
+- `mockups/` renders both screens at relative physical size; README states
+  specs are source of truth over images.
+Ops verdict: implementation-ready. UI chat should implement verbatim from
+specs; only deviate where a spec is physically impossible on device.
+
+### PS1 401 — ROOT CAUSE FOUND (ops centre, 2026-12-26)
+Catalog entry `psx` uses IA item `PS1_US_CHD_Arquivista`, which is now
+`access-restricted-item=true` → every download 401s (same story as the Wii
+Arquivista sets the GC/Wii chat hit). All other systems use mattb258/vault
+items → unaffected. FIX (verified available): switch `psx` to
+`ps1-1g1r-mattb258_20260404` — 4353 BARE .chd files (not 7z!), 1048 GB,
+NOT restricted, same curator. Bare .chd goes through the existing raw
+passthrough path (magic-byte check → direct install), already proven with
+.3ds files. No extraction needed. Remember: regenerate catalog.json AND
+rebuild + reinstall the APK (stale-APK gotcha above).
+
+### Next-wave chat queue (owner's order, agreed with adjustments noted)
+1. **PS1 fix chat** — swap psx source to ps1-1g1r-mattb258_20260404,
+   rebuild, e2e test one download on device. (~30 min task.)
+2. **UI chat** — implement thor-store-design specs in the main app
+   (dual-screen first: it's the signature feature), verify on device.
+3. **Switch chat** — torrent transport (libtorrent4j) + Switch firmware
+   (owner has prod.keys/title.keys + firmware 22.5.0 on device) + source
+   decision (torrent vs Vimm scrape vs starter catalog) — source STILL TBD.
+4. **Platform chats, one per platform, in this order**: Wii U → PS3 →
+   Dreamcast → PS2 → Xbox 360 → Xbox.
+   Feasibility notes for those chats (verify emulator FIRST, then build):
+   - Wii U: Cemu Android installed (info.cemu.cemu) — sources WUD/WUX/WXZ.
+   - Dreamcast: Flycast core in RetroArch (installed) or standalone.
+   - PS2: AetherSX2 installed (xyz.aethersx2.android) — easy.
+   - PS3 / Xbox 360 / Xbox: NO mainstream native Android emulators as of
+     late 2026 (RPCS3/Xenia/Cxbx are PC-first; Android ports weak or via
+     Winlator-style Windows layers). These chats must confirm a working
+     emulator on the Thor BEFORE building catalogs, or the games are
+     unplayable decoration. May need owner decision on Winlator route.
+5. **3DS fix chat** — the "fresh downloads don't automatically work" issue
+   (checklist above). NOTE: could be folded into the PS1 chat since both
+   are download-pipeline issues; owner may prefer keeping it last — their
+   call. Diagnosis is cheap (logcat + ls of ROMS/n3ds).

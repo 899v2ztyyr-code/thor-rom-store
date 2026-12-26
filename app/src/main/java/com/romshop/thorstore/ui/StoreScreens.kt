@@ -313,7 +313,7 @@ fun SystemDetailScreen(
             )
         }
         item {
-            val savedPkg = EmulatorPrefs.get(context, system.id)
+            val savedPkg = EmulatorPrefs.effective(context, system.id)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -376,7 +376,7 @@ fun SystemDetailScreen(
                         pendingFile = file
                         val uri = fileProviderUri(context, file)
                         val mime = context.contentResolver.getType(uri)
-                        val saved = EmulatorPrefs.get(context, system.id)
+                        val saved = EmulatorPrefs.effective(context, system.id)
                         if (saved == null || !EmulatorLauncher.launchFile(context, saved, file)) {
                             showPicker = true
                         }

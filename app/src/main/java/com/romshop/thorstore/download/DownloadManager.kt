@@ -43,6 +43,8 @@ class DownloadManager(private val context: Context) {
         "pce", "sgx",                 // PC Engine / SuperGrafx
         "bin", "cue", "img", "chd",    // disc-based systems
         "cso", "iso", "pbp",           // PSP
+        "rvz", "gcm", "gcz", "ciso",   // GameCube / Wii (Dolphin)
+        "wbfs", "wia", "tgc", "wad",
     )
 
     suspend fun download(

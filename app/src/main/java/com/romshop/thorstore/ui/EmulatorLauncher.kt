@@ -161,11 +161,43 @@ object EmulatorLauncher {
     }
 
     /**
+     * Dolphin (official + MMJR) has NO content-URI intent filter. Its launcher
+     * activity autostarts a game via a plain absolute path in the "AutoStartFile"
+     * extra. Verified on-device 2026-12-26 with Dolphin 2609b:
+     * `am start -n org.dolphinemu.dolphinemu/.ui.main.MainActivity
+     * -e AutoStartFile <abs path>` boots straight into EmulationActivity.
+     * (A percent-encoded file:// URI does NOT work: Dolphin uses the URI string
+     * literally as a path, so %20 stays encoded and the file "does not exist".)
+     */
+    private val DOLPHIN_PKGS = setOf("org.dolphinemu.dolphinemu", "org.dolphinemu.mmjr")
+
+    fun launchDolphin(context: Context, pkg: String, file: File): Boolean {
+        if (pkg !in DOLPHIN_PKGS) return false
+        return try {
+            val intent = if (pkg == "org.dolphinemu.dolphinemu") {
+                Intent().setClassName(pkg, "org.dolphinemu.dolphinemu.ui.main.MainActivity")
+            } else {
+                context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            }
+            intent
+                .putExtra("AutoStartFile", file.absolutePath)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        } catch (t: Throwable) {
+            android.util.Log.w("ThorStore", "launchDolphin failed for ${file.name}", t)
+            false
+        }
+    }
+
+    /**
      * Best-effort launch of [file] in [pkg]: Citra-family parceled game when
-     * applicable, otherwise a plain content-URI VIEW intent.
+     * applicable, Dolphin's AutoStartFile extra when applicable, otherwise a
+     * plain content-URI VIEW intent.
      */
     fun launchFile(context: Context, pkg: String, file: File): Boolean {
         if (launchCitraFamily(context, pkg, file)) return true
+        if (launchDolphin(context, pkg, file)) return true
         val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
         return launchWith(context, pkg, uri, context.contentResolver.getType(uri))
     }
@@ -209,9 +241,19 @@ object EmulatorLauncher {
 object EmulatorPrefs {
     private const val PREFS = "thor_rom_store"
 
+    /** Factory defaults so gc/wii go straight to Dolphin without a picker tap. */
+    private val SYSTEM_DEFAULTS = mapOf(
+        "gc" to "org.dolphinemu.dolphinemu",
+        "wii" to "org.dolphinemu.dolphinemu",
+    )
+
     fun get(context: Context, systemId: String): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("emulator_" + systemId, null)
+
+    /** User's choice if set, otherwise the factory default for the system. */
+    fun effective(context: Context, systemId: String): String? =
+        get(context, systemId) ?: SYSTEM_DEFAULTS[systemId]
 
     fun set(context: Context, systemId: String, pkg: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()

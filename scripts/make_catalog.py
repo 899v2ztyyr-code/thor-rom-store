@@ -30,6 +30,10 @@ ARCHIVE = "https://archive.org"
 # Region preference for 1G1R selection (No-Intro order: USA > Europe > Japan...)
 REGION_PRIORITY = ["USA", "Europe", "World", "Japan", "Korea", "Spain", "Germany", "France", "Italy", "Netherlands", "Sweden", "Canada", "Brazil"]
 
+# Owner prefers European releases for GameCube/Wii (grew up with EU releases).
+# Systems listed with this priority get Europe first; US only as fallback.
+EU_FIRST_PRIORITY = ["Europe", "Germany", "France", "Italy", "Spain", "Netherlands", "Sweden", "World", "USA", "Canada", "Brazil", "Japan", "Korea"]
+
 # --------------------------------------------------------------------------
 # System -> IA source mapping.
 #
@@ -97,12 +101,26 @@ SYSTEMS = [
         "item": "PS1_US_CHD_Arquivista", "exts": [".chd"],
         "note": "US region, Redump CHD",
     },
+    {
+        "id": "gc", "name": "Nintendo GameCube", "folder": "gc",
+        "item": "GCN-1G1R-MattB258", "exts": [".7z"],
+        "region_priority": EU_FIRST_PRIORITY,
+        "note": "1G1R set, games inside are .rvz (Dolphin boots RVZ natively)",
+    },
+    {
+        "id": "wii", "name": "Nintendo Wii", "folder": "wii",
+        # EU-first per owner decision (2026-12-26). The EU Arquivista sets cover
+        # #\u2013K and T\u2013Z only; US part 2 (L\u2013S) fills the alphabet gap.
+        "items": ["Wii-p1-EU-Arquivista", "Wii-p3-EU-Arquivista", "Wii-p2-US-Arquivista"],
+        "item": "Wii-p1-EU-Arquivista", "exts": [".rvz"],
+        "region_priority": EU_FIRST_PRIORITY,
+        "note": "EU-first RVZ sets (US part-2 fills the L-S gap); Dolphin boots RVZ natively",
+    },
 ]
 
 # Systems shown in the grid but with no downloadable catalog yet.
 COMING_SOON = [
     {"id": "switch", "name": "Nintendo Switch", "folder": "switch", "note": "Peanut Native / Eden - hShop + torrent dumps next"},
-    {"id": "gc", "name": "GameCube / Wii", "folder": "gc", "note": "Dolphin - RVFS/torrent sources next"},
 ]
 
 
@@ -143,7 +161,7 @@ def download_url(identifier, name):
 # File-name parsing (No-Intro conventions)
 # --------------------------------------------------------------------------
 
-REGION_WORDS = "USA|US|Europe|Japan|Japanese|Korea|World|Spain|Germany|France|Italy|Netherlands|Sweden|Canada|Brazil|Australia|South Korea|Hong Kong|Taiwan|Asia|Beta Version|Not For Resale|NDSi Enhanced|SGB Enhanced|SGB|eReader|Wii Streaming|Virtual Console|Nintendo NSCI|Sample"
+REGION_WORDS = "USA|US|EU|Europe|Japan|Japanese|Korea|World|Spain|Germany|France|Italy|Netherlands|Sweden|Canada|Brazil|Australia|South Korea|Hong Kong|Taiwan|Asia|Beta Version|Not For Resale|NDSi Enhanced|SGB Enhanced|SGB|eReader|Wii Streaming|Virtual Console|Nintendo NSCI|Sample"
 REGION_RE = re.compile(r"\((?:%s)(?:[^)]*)\)" % REGION_WORDS, re.I)
 # Trailing parentheticals that are metadata, not part of the game title
 TRAILING_TAG_RE = re.compile(
@@ -183,7 +201,7 @@ def region_of(name):
         # first token before any comma/paren is the region word
         token = re.split(r"[,)]", inner, 1)[0].strip()
         known = {
-            "us": "USA", "usa": "USA", "europe": "Europe", "japan": "Japan",
+            "us": "USA", "usa": "USA", "eu": "Europe", "europe": "Europe", "japan": "Japan",
             "japanese": "Japan", "korea": "Korea", "south korea": "Korea",
             "world": "World", "spain": "Spain", "germany": "Germany",
             "france": "France", "italy": "Italy", "netherlands": "Netherlands",
@@ -193,6 +211,8 @@ def region_of(name):
         return known.get(token.lower(), token)
     if "(US)" in name:
         return "USA"
+    if "(EU)" in name:
+        return "Europe"
     if "(E)" in name:
         return "Europe"
     if "(J)" in name:
@@ -200,12 +220,13 @@ def region_of(name):
     return ""
 
 
-def region_rank(name):
+def region_rank(name, priority=None):
     r = region_of(name)
+    prio = priority if priority is not None else REGION_PRIORITY
     try:
-        return REGION_PRIORITY.index(r)
+        return prio.index(r)
     except ValueError:
-        return len(REGION_PRIORITY)
+        return len(prio)
 
 
 def slugify(title, region):
@@ -295,8 +316,12 @@ def build_system(spec, log):
 
 
 def build_from_listing(spec, files, log):
-    """Builds one system from an already-fetched IA file listing."""
+    """Builds one system from already-fetched IA file listing(s).
+
+    Each file dict may carry an "ia_item" key (set when merging listings from
+    multiple IA items); it overrides spec["item"] for the download URL."""
     exts = tuple(e.lower() for e in spec["exts"])
+    priority = spec.get("region_priority")
     games = []
     by_title = {}
     skipped = 0
@@ -321,7 +346,7 @@ def build_from_listing(spec, files, log):
             "id": slugify(title, region_of(name)),
             "title": title,
             "fileName": name,
-            "sourceUrl": download_url(spec["item"], name),
+            "sourceUrl": download_url(f.get("ia_item") or spec["item"], name),
             "sizeBytes": size,
             "region": region_of(name),
         }
@@ -336,8 +361,8 @@ def build_from_listing(spec, files, log):
                 games[games.index(prev)] = entry
                 by_title[key] = entry
 
-    # 1G1R ordering: prefer USA > Europe > Japan per title
-    games.sort(key=lambda g: (g["title"].lower(), region_rank(g["title"])))
+    # 1G1R ordering: per-system region priority (Europe-first for gc/wii)
+    games.sort(key=lambda g: (g["title"].lower(), region_rank(g["title"], priority)))
 
     total = sum(g["sizeBytes"] for g in games)
     log("  %d games, %.2f GB, %d skipped" % (len(games), total / 1e9, skipped))
@@ -377,17 +402,24 @@ def main():
 
     systems = []
     for spec in selected:
-        cache_path = os.path.join(args.cache, spec["item"] + ".json")
-        if os.path.exists(cache_path):
-            with open(cache_path, "r", encoding="utf-8") as fh:
-                data = json.load(fh)
-            log("using cached listing for %s" % spec["item"])
-        else:
-            data = item_files(spec["item"])
-            with open(cache_path, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
-        # cache holds either the full metadata object or the bare file list
-        files = data.get("files", data) if isinstance(data, dict) else data
+        items = spec.get("items") or [spec["item"]]
+        files = []
+        for identifier in items:
+            cache_path = os.path.join(args.cache, identifier + ".json")
+            if os.path.exists(cache_path):
+                with open(cache_path, "r", encoding="utf-8") as fh:
+                    data = json.load(fh)
+                log("using cached listing for %s" % identifier)
+            else:
+                data = item_files(identifier)
+                with open(cache_path, "w", encoding="utf-8") as fh:
+                    json.dump(data, fh)
+            # cache holds either the full metadata object or the bare file list
+            listing = data.get("files", data) if isinstance(data, dict) else data
+            for f in listing:
+                f = dict(f)
+                f["ia_item"] = identifier
+                files.append(f)
         entry = build_from_listing(spec, files, log)
         systems.append(entry)
         log("  %s: %d games" % (spec["name"], entry["gameCount"]))
